@@ -1,15 +1,14 @@
 'use client';
 /**
- * The app shell (v3): cream paper, three tabs (Home, Studio, Simulator) on a floating dark Nav,
- * and on Home a round Account button beside it; Account (with Saved inside) opens over Home. The
- * dock stacks the Studio's persona row and the Composer (where a chat applies) above the Nav.
+ * The app shell (v4, D248): off-white paper, the sticky "Curo" bar with the profile button (Account,
+ * with Saved inside), three tabs (Home, Studio, Simulator) on a white Nav. The dock stacks a fixed
+ * hint line and the Composer (where a chat applies) above the Nav.
  */
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
-import { BackHeader, Loading, Nav, Toast } from '@/components/Chrome';
+import { BackHeader, Loading, Nav, Toast, TopBar } from '@/components/Chrome';
 import { Composer } from '@/components/Composer';
-import { PersonaRow } from '@/components/Personas';
 import { UpgradeSheet } from '@/components/UpgradeSheet';
 import { signedIn } from '@/lib/session';
 import { useLatestRecap, useMe, useOpportunity, useSaveOpportunity } from '@/lib/hooks';
@@ -68,51 +67,39 @@ function Shell() {
     router.push(`/recap?id=${r.id}`);
   }, [latest.data, router]);
 
+  const saved = save.isPending ? !!save.variables?.save : !!opp.data?.saved;
+  const toggleSave = () =>
+    opp.data &&
+    save.mutate(
+      { id: opp.data.id, save: !opp.data.saved },
+      { onSuccess: (_d, v) => s.showToast(v.save ? 'Saved. Find it under your profile.' : 'Removed from saved.') },
+    );
+
   let header: React.ReactNode;
   if (s.account) {
-    header = <BackHeader title="Account" onBack={() => s.setAccount(false)} />;
+    header = <BackHeader title="Your account" onBack={() => s.setAccount(false)} />;
   } else if (s.tab === 'home' && s.oppId) {
-    const saved = save.isPending ? !!save.variables?.save : !!opp.data?.saved;
-    header = (
-      <BackHeader
-        title="Opportunity"
-        onBack={() => s.openOpp(null)}
-        bookmark={{
-          saved,
-          onToggle: () =>
-            opp.data &&
-            save.mutate(
-              { id: opp.data.id, save: !opp.data.saved },
-              {
-                onSuccess: (_d, v) =>
-                  s.showToast(v.save ? 'Saved. Find it in your account.' : 'Removed from saved.'),
-              },
-            ),
-        }}
-      />
-    );
+    header = <BackHeader title="Opportunity area" onBack={() => s.openOpp(null)} bookmark={{ saved, onToggle: toggleSave }} />;
   } else {
-    header = null; // each tab draws its own big title
+    header = <TopBar profile={{ badge: me.data?.saved_count ?? 0, onOpen: () => s.setAccount(true) }} />;
   }
 
   let view: React.ReactNode;
   if (s.account) view = <AccountView />;
-  else if (s.tab === 'home') view = s.oppId ? <OpportunityView id={s.oppId} /> : <HomeView />;
+  else if (s.tab === 'home') view = s.oppId ? <OpportunityView id={s.oppId} saved={saved} onToggleSave={toggleSave} /> : <HomeView />;
   else if (s.tab === 'studio') view = <StudioView />;
   else view = <SimulatorView />;
 
   const composer = s.account || s.tab === 'home' ? null : s.composer;
-  const initial = (me.data?.account?.username ?? me.data?.email ?? '').replace('@', '').slice(0, 1).toUpperCase() || '·';
-  const onHome = s.tab === 'home' && !s.oppId;
   return (
     <div className="app" data-tab={s.account ? 'account' : s.tab}>
       {header}
-      <main className="sheet" style={{ paddingBottom: composer ? (s.tab === 'studio' ? 300 : 210) : 132 }}>
+      <main className="sheet" style={{ paddingBottom: composer ? (composer.hint ? 230 : 200) : 130 }}>
         {view}
       </main>
       <div className="dock">
         <div className="dock-inner">
-          {composer && s.tab === 'studio' ? <PersonaRow /> : null}
+          {composer?.hint ? <p className="dock-hint">{composer.hint}</p> : null}
           {composer ? (
             <Composer
               placeholder={composer.placeholder}
@@ -122,20 +109,7 @@ function Shell() {
               onTyping={s.setTyping}
             />
           ) : null}
-          <Nav
-            active={s.tab}
-            onNav={s.nav}
-            account={
-              onHome || s.account
-                ? {
-                    initial,
-                    open: s.account,
-                    badge: me.data?.saved_count ?? 0,
-                    onOpen: () => s.setAccount(!s.account),
-                  }
-                : null
-            }
-          />
+          <Nav active={s.account ? null : s.tab} onNav={s.nav} />
         </div>
       </div>
       {s.toast ? <Toast key={s.toast.id} text={s.toast.text} /> : null}

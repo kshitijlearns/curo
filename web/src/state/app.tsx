@@ -1,7 +1,7 @@
 'use client';
 /**
- * What the shell shows (v3): one of three tabs (Home, Studio, Simulator), the Account screen over
- * Home (with Saved inside it), the opportunity open on Home, the Studio project, the simulation,
+ * What the shell shows (v3, v4): one of three tabs (Home, Studio, Simulator), the Account screen
+ * (with Saved inside it) opened from the profile button, the opportunity open on Home, the Studio project, the simulation,
  * a toast, and the out-of-credits screen when the API says 402.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
@@ -12,6 +12,8 @@ export type Tab = 'home' | 'studio' | 'sim';
 
 type Composer = {
   placeholder: string;
+  /** v4: a fixed line above the composer saying what it's for. */
+  hint?: string;
   busy?: boolean;
   onSend: (text: string) => void;
 } | null;

@@ -1,12 +1,12 @@
 'use client';
 /**
- * Home (v3): one scroll of colour blocks, light on words.
- * 1. A big greeting, and two action tiles (make a reel, test one)
- * 2. Your followers: the four personas on a podium, ranked on a dark card (tap → detail sheet)
- * 3. They want more of: each persona's asks, one tap starts a Studio project
- * 4. Your Creator Recap: a dark card with four big numbers
- * 5. Opportunity areas: a stacked deck of coloured cards, best first
- * 6. Trending for you: a swipeable row (tap → detail with "Make this my way")
+ * Home (v4, "soft editorial", D248): one calm scroll, led by type rather than boxes.
+ * 1. • Opportunity Area: a carousel of lavender and peach cards, each with a coral heart (save)
+ *    on its corner and a score ring over its edge; tap → the opportunity
+ * 2. • Trending for you: a smaller carousel (tap → detail with "Make this my way")
+ * 3. • Your followers: the four personas, ranked (tap → detail sheet)
+ * 4. • They want more of: each persona's asks, one tap starts a Studio project
+ * 5. • Creator Recap: the latest recap and four numbers
  * Each section loads on its own: a skeleton while loading, a retry card if it fails.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -15,14 +15,14 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 
 import { Carousel } from '@/components/Carousel';
-import { Arrow, Chip, TopBar } from '@/components/Chrome';
+import { Arrow, Chip, Ring, SectionTitle } from '@/components/Chrome';
 import { ProgressStrip } from '@/components/FirstRun';
 import { Icon } from '@/components/Icon';
 import { Overlay } from '@/components/Overlay';
-import { PersonaPodium, SectionHead, WantsPanel } from '@/components/Personas';
+import { PersonaPodium, WantsPanel } from '@/components/Personas';
 import { api, type S } from '@/lib/api';
-import { useLatestRecap, useMe, useOnboardingStatus, useOpportunities, useTrends } from '@/lib/hooks';
-import { blockAt } from '@/lib/palette';
+import { useLatestRecap, useMe, useOnboardingStatus, useOpportunities, useSaveOpportunity, useTrends } from '@/lib/hooks';
+import { toneAt } from '@/lib/palette';
 import { LATER_KEY } from '@/lib/session';
 import { useApp } from '@/state/app';
 
@@ -38,11 +38,11 @@ function useStartProject() {
   });
 }
 
-function SectionError({ title, onRetry }: { title: string; onRetry: () => void }) {
+function SectionError({ title, bold, onRetry }: { title: string; bold?: string; onRetry: () => void }) {
   return (
     <section aria-label={title}>
-      <SectionHead title={title} />
-      <div className="card coral" role="alert">
+      <SectionTitle title={title} bold={bold} />
+      <div className="card peach" role="alert">
         <p>This section didn’t load.</p>
         <button className="btn small" style={{ marginTop: 10 }} onClick={onRetry}>
           Try again
@@ -54,8 +54,6 @@ function SectionError({ title, onRetry }: { title: string; onRetry: () => void }
 
 export function HomeView() {
   const me = useMe();
-  const qc = useQueryClient();
-  const s = useApp();
   const [remind, setRemind] = useState(false);
 
   useEffect(() => {
@@ -68,93 +66,33 @@ export function HomeView() {
     }
   }, [me.data?.is_anonymous]);
 
-  const first = me.data?.account?.full_name?.split(' ')[0] || me.data?.account?.username;
-  const hour = new Date().getHours();
-  const part = hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening';
   return (
     <>
-      <TopBar
-        right={
-          <button
-            className="circle"
-            aria-label="Refresh"
-            onClick={() => {
-              // Re-fetches the sections only; never starts a new scrape.
-              qc.invalidateQueries();
-              s.showToast('Refreshed.');
-            }}
-          >
-            <Icon name="refresh" size={18} strokeWidth={2} />
-          </button>
-        }
-      />
-      <div className="hero">
-        <span className="eyebrow">{new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' })}</span>
-        <h1 className="display-title">
-          Good {part}
-          {first ? (
-            <>
-              ,<br />
-              <span className="hl">{first}</span>
-            </>
-          ) : null}
-        </h1>
-      </div>
-
-      <div className="tiles">
-        <button className="tile blk-lemon" onClick={() => s.nav('studio')}>
-          <span className="tile-icon">
-            <Icon name="sparkle" size={18} />
-          </span>
-          <strong>
-            Make a<br />
-            new reel
-          </strong>
-          <Arrow dark />
-        </button>
-        <button className="tile blk-coral" onClick={() => s.nav('sim')}>
-          <span className="tile-icon">
-            <Icon name="simulator" size={18} strokeWidth={2} />
-          </span>
-          <strong>
-            Test before
-            <br />
-            you post
-          </strong>
-          <Arrow dark />
-        </button>
-      </div>
-
       {remind ? (
-        <div className="banner blk-lime" role="note">
-          <span className="circle sm white" aria-hidden="true">
-            <Icon name="bookmark" size={16} strokeWidth={2} />
-          </span>
+        <div className="banner" role="note">
           <span className="banner-main">
             <strong>Save your account</strong>
             <small>Unsaved accounts go after 30 days.</small>
           </span>
-          <Link href="/save" className="btn small ink">
+          <Link href="/save" className="btn small">
             Save
           </Link>
-          <button className="circle sm clear" onClick={() => setRemind(false)} aria-label="Later">
+          <button className="circle sm" onClick={() => setRemind(false)} aria-label="Later">
             <Icon name="close" size={16} strokeWidth={2} />
           </button>
         </div>
       ) : null}
 
+      <OpportunitySection />
+      <TrendSection />
       <PersonaPodium />
       <WantsPanel />
       <RecapSection />
-      <OpportunitySection />
-      <TrendSection />
     </>
   );
 }
 
 // ---------------------------------------------------------------------- Creator Recap
-
-const STAT_BLOCKS = ['lime', 'lemon', 'pink', 'sky'] as const;
 
 function RecapSection() {
   const router = useRouter();
@@ -163,22 +101,25 @@ function RecapSection() {
   const building = q.isSuccess && (!r || r.status === 'building');
   const status = useOnboardingStatus(building);
   const title = 'Your Creator Recap';
+  const bold = 'Creator Recap';
   if (q.isLoading) {
     return (
       <section aria-label={title}>
-        <SectionHead title={title} />
-        <div className="skeleton tall" />
+        <SectionTitle title={title} bold={bold} />
+        <div className="skeleton" />
       </section>
     );
   }
-  if (q.error) return <SectionError title={title} onRetry={() => q.refetch()} />;
+  if (q.error) return <SectionError title={title} bold={bold} onRetry={() => q.refetch()} />;
   if (!r || r.status !== 'ready') {
     return (
       <section aria-label={title}>
-        <SectionHead title={title} />
-        <div className="recap-card">
-          <Chip tone="clear">On its way</Chip>
-          <h3 className="recap-title">Your recap is being made</h3>
+        <SectionTitle title={title} bold={bold} />
+        <div className="card peach recap-card">
+          <Chip tone="white">On its way</Chip>
+          <h3 className="title-serif" style={{ margin: '14px 0 10px' }}>
+            Your recap is being made
+          </h3>
           <ProgressStrip status={status.data} />
         </div>
       </section>
@@ -190,29 +131,30 @@ function RecapSection() {
   };
   return (
     <section aria-label="Insights: your Creator Recap">
-      <SectionHead
+      <SectionTitle
         title={title}
-        action={
+        bold={bold}
+        aside={
           <Link href="/recaps" className="see-all">
             All recaps
           </Link>
         }
       />
-      <div className="recap-card">
+      <div className="card peach recap-card">
         <button className="recap-top" onClick={() => open()} aria-label={`Play your recap: ${r.period_label}`}>
-          <div className="row between">
-            <Chip tone="clear">{r.period_label}</Chip>
+          <span className="row" style={{ gap: 8 }}>
+            <Chip tone="white">{r.period_label}</Chip>
             {r.is_new ? <span className="new-badge">New</span> : null}
-          </div>
+          </span>
           {r.creator_level ? <span className="recap-level">{r.creator_level}</span> : null}
-          <h3 className="recap-title">{r.archetype ?? 'Your recap'}</h3>
-          <span className="play-pill">
-            <Icon name="play" size={14} /> Play
+          <h3 className="title-serif">{r.archetype ?? 'Your recap'}</h3>
+          <span className="play-fab" aria-hidden="true">
+            <Icon name="play" size={18} />
           </span>
         </button>
         <div className="stat-grid">
-          {(r.stats ?? []).slice(0, 4).map((st, i) => (
-            <button key={st.slide} className={`stat-tile blk-${STAT_BLOCKS[i % 4]}`} onClick={() => open(st.slide)} aria-label={`${st.value} ${st.label}: open this slide`}>
+          {(r.stats ?? []).slice(0, 4).map((st) => (
+            <button key={st.slide} className="stat-tile" onClick={() => open(st.slide)} aria-label={`${st.value} ${st.label}: open this slide`}>
               <b>{st.value}</b>
               <span>{st.label}</span>
             </button>
@@ -228,54 +170,55 @@ function RecapSection() {
 function OpportunitySection() {
   const s = useApp();
   const q = useOpportunities();
-  const [all, setAll] = useState(false);
-  const title = 'Opportunity areas';
+  const save = useSaveOpportunity();
+  const title = 'Opportunity Area';
   if (q.isLoading) {
     return (
       <section aria-label={title}>
-        <SectionHead title={title} />
-        <div className="skeleton tall" />
+        <SectionTitle title={title} level={1} />
+        <div className="skeleton" style={{ height: 300 }} />
       </section>
     );
   }
   if (q.error) return <SectionError title={title} onRetry={() => q.refetch()} />;
   const list = q.data ?? [];
-  const cards = all ? list : list.slice(0, 4);
+  const savedNow = (o: S['OpportunityCard']) => (save.isPending && save.variables?.id === o.id ? save.variables.save : !!o.saved);
   return (
-    <section aria-label={title}>
-      <SectionHead
-        title={title}
-        action={
-          list.length > 4 ? (
-            <button className="see-all" onClick={() => setAll((v) => !v)} aria-expanded={all}>
-              {all ? 'Show less' : `See all ${list.length}`}
-            </button>
-          ) : undefined
-        }
-      />
-      {cards.length === 0 ? (
-        <div className="card paper">
-          <p className="light">Opportunity areas appear after CURO’s first nightly run on your reels.</p>
+    <section aria-label="Opportunity areas">
+      <SectionTitle title={title} level={1} />
+      {list.length === 0 ? (
+        <div className="card">
+          <p className="muted">Opportunity areas appear after Curo’s first nightly run on your reels.</p>
         </div>
       ) : (
-        <div className="deck">
-          {cards.map((o, i) => (
-            <button key={o.id} className={`deck-card blk-${blockAt(i)}${i === 0 ? ' lead' : ''}`} style={{ zIndex: cards.length - i }} onClick={() => s.openOpp(o.id)} aria-label={`${o.name}, scores ${o.score_shown} of 10: open`}>
-              <div className="row between">
-                <Chip>{o.tag}</Chip>
-                <span className="deck-score" aria-hidden="true">
-                  {o.score_shown}
-                  <small>/10</small>
-                </span>
+        <Carousel label="Opportunity areas" className="opp-carousel">
+          {list.map((o, i) => {
+            const on = savedNow(o);
+            return (
+              <div key={o.id} className={`opp-card tone-${toneAt(i)}`}>
+                <button
+                  className="fab-heart"
+                  aria-pressed={on}
+                  aria-label={on ? `Remove ${o.name} from saved` : `Save ${o.name}`}
+                  onClick={() =>
+                    save.mutate(
+                      { id: o.id, save: !on },
+                      { onSuccess: (_d, v) => s.showToast(v.save ? 'Saved. Find it under your profile.' : 'Removed from saved.') },
+                    )
+                  }
+                >
+                  <Icon name="heart" size={20} strokeWidth={2} filled={on} />
+                </button>
+                <button className="opp-card-body" onClick={() => s.openOpp(o.id)} aria-label={`${o.name}, scores ${o.score_shown} of 10: open`}>
+                  <span className={`tag${i % 2 ? ' peach' : ''}`}>{o.tag}</span>
+                  <h3 className="opp-card-title">{o.name}</h3>
+                  <p className="opp-card-text">{o.card}</p>
+                </button>
+                <Ring value={o.score_shown} size={112} shadow className="opp-ring" label={`Score ${o.score_shown} of 10`} />
               </div>
-              <div className="row between" style={{ alignItems: 'flex-end', gap: 12 }}>
-                <h3 className="deck-title">{o.name}</h3>
-                <Arrow />
-              </div>
-              {i === 0 ? <p className="deck-text">{o.card}</p> : null}
-            </button>
-          ))}
-        </div>
+            );
+          })}
+        </Carousel>
       )}
     </section>
   );
@@ -283,112 +226,107 @@ function OpportunitySection() {
 
 // ---------------------------------------------------------------------- Trending for you
 
-const TREND_BLOCKS = ['sky', 'lime', 'pink', 'lemon', 'violet'] as const;
-
 function TrendSection() {
   const q = useTrends();
   const [open, setOpen] = useState<{ t: S['TrendCard']; i: number } | null>(null);
   const title = 'Trending for you';
+  const bold = 'for you';
   if (q.isLoading) {
     return (
       <section aria-label={title}>
-        <SectionHead title={title} />
-        <div className="skeleton tall" />
+        <SectionTitle title={title} bold={bold} />
+        <div className="skeleton" />
       </section>
     );
   }
-  if (q.error) return <SectionError title={title} onRetry={() => q.refetch()} />;
+  if (q.error) return <SectionError title={title} bold={bold} onRetry={() => q.refetch()} />;
   const cards = q.data ?? [];
   return (
     <section aria-label={title}>
-      <SectionHead title={title} hint={cards.length ? `${cards.length} picking up` : undefined} />
+      <SectionTitle title={title} bold={bold} aside={cards.length ? <span className="hint">{cards.length} picking up</span> : undefined} />
       {cards.length === 0 ? (
-        <div className="card paper">
-          <p className="light">Nothing new is picking up in your niche today. Check back tomorrow.</p>
+        <div className="card">
+          <p className="muted">Nothing new is picking up in your niche today. Check back tomorrow.</p>
         </div>
       ) : (
-        <Carousel label={title}>
+        <Carousel label={title} className="trend-carousel">
           {cards.map((t, i) => (
-            <button key={t.id} className={`trend-card blk-${TREND_BLOCKS[i % TREND_BLOCKS.length]}`} onClick={() => setOpen({ t, i })}>
-              <div className="row between">
-                <Chip>
-                  <Icon name="trend" size={14} strokeWidth={2.2} /> {saturation(t.saturation)}
-                </Chip>
+            <button key={t.id} className={`trend-card tone-${toneAt(i + 1)}`} onClick={() => setOpen({ t, i })}>
+              <span className="row between">
+                <span className={`tag${i % 2 ? '' : ' peach'}`}>
+                  <Icon name="trend" size={14} strokeWidth={2} /> {saturation(t.saturation)}
+                </span>
                 {t.window_end ? <span className="trend-until">until {fmtDate(t.window_end)}</span> : null}
-              </div>
+              </span>
               <h3 className="trend-title">{t.name}</h3>
               <p className="trend-why">{t.why_rising}</p>
-              <div className="row between" style={{ marginTop: 'auto' }}>
+              <span className="row between" style={{ marginTop: 'auto' }}>
                 <span className="trend-angles">{(t.example_angles ?? []).length} ways to make it</span>
-                <Arrow dark />
-              </div>
+                <Arrow />
+              </span>
             </button>
           ))}
         </Carousel>
       )}
-      {open ? <TrendSheet t={open.t} block={TREND_BLOCKS[open.i % TREND_BLOCKS.length]} onClose={() => setOpen(null)} /> : null}
+      {open ? <TrendSheet t={open.t} onClose={() => setOpen(null)} /> : null}
     </section>
   );
 }
 
 const saturation = (x: string) => (x === 'unknown' ? 'New' : `${x[0].toUpperCase()}${x.slice(1)} competition`);
 
-function TrendSheet({ t, block, onClose }: { t: S['TrendCard']; block: string; onClose: () => void }) {
+function TrendSheet({ t, onClose }: { t: S['TrendCard']; onClose: () => void }) {
   const start = useStartProject();
   return (
     <Overlay labelledBy="trend-title" onClose={onClose}>
-      <div className={`sheet-hero blk-${block}`}>
-        <div className="row between">
-          <Chip>
-            <Icon name="trend" size={14} strokeWidth={2.2} /> {saturation(t.saturation)}
-          </Chip>
-          <button className="circle white" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={18} />
-          </button>
-        </div>
-        <h2 id="trend-title" className="block-title">
-          {t.name}
-        </h2>
-        <p style={{ margin: 0 }}>{t.summary}</p>
-        {t.window_start || t.window_end ? (
-          <div className="row" style={{ gap: 6, marginTop: 12 }}>
-            <Chip>
-              <Icon name="clock" size={14} strokeWidth={2} /> {t.window_start ? fmtDate(t.window_start) : 'Now'} – {t.window_end ? fmtDate(t.window_end) : 'ongoing'}
-            </Chip>
-          </div>
-        ) : null}
+      <div className="row between" style={{ marginBottom: 12 }}>
+        <span className="tag">
+          <Icon name="trend" size={14} strokeWidth={2} /> {saturation(t.saturation)}
+        </span>
+        <button className="circle" onClick={onClose} aria-label="Close">
+          <Icon name="close" size={18} />
+        </button>
       </div>
-      <div className="fact-rows">
+      <h2 id="trend-title" className="sheet-title">
+        {t.name}
+      </h2>
+      <p className="muted" style={{ margin: '0 0 16px' }}>
+        {t.summary}
+      </p>
+      {t.window_start || t.window_end ? (
+        <p className="sheet-when">
+          <Icon name="clock" size={15} strokeWidth={2} /> {t.window_start ? fmtDate(t.window_start) : 'Now'} – {t.window_end ? fmtDate(t.window_end) : 'ongoing'}
+        </p>
+      ) : null}
+      <div className="card fact-card">
         <div className="fact">
-          <span className="fact-icon blk-lemon">
+          <span className="fact-sign" aria-hidden="true">
             <Icon name="bolt" size={16} strokeWidth={2} />
           </span>
           <p>{t.why_rising}</p>
         </div>
         <div className="fact">
-          <span className="fact-icon blk-lime">
+          <span className="fact-sign" aria-hidden="true">
             <Icon name="check" size={16} strokeWidth={2.4} />
           </span>
           <p>{t.why_it_fits}</p>
         </div>
       </div>
-      <h3 className="sheet-label">Make this my way</h3>
-      <div className="stack" style={{ gap: 8 }}>
+      <SectionTitle title="Make this my way" bold="my way" small />
+      <div className="rows">
         {(t.example_angles ?? []).map((a) => (
-          <button key={a} className="pill-row bordered" disabled={start.isPending} onClick={() => start.mutate(`${a} (trend: ${t.name})`)}>
-            <span className="pill-row-main">
+          <button key={a} className="list-row" disabled={start.isPending} onClick={() => start.mutate(`${a} (trend: ${t.name})`)}>
+            <span className="grow">
               <strong>{a}</strong>
             </span>
-            <span className="arrow dark" aria-hidden="true">
-              <Icon name="arrowUpRight" size={18} strokeWidth={2.2} />
-            </span>
+            <Arrow />
           </button>
         ))}
       </div>
       {(t.hashtags ?? []).length ? (
-        <div className="row wrap" style={{ gap: 6, marginTop: 14 }}>
+        <div className="row wrap" style={{ gap: 6, marginTop: 16 }}>
           {(t.hashtags ?? []).slice(0, 5).map((h) => (
-            <span key={h} className="chip outline">
+            <span key={h} className="tag white">
               #{h}
             </span>
           ))}

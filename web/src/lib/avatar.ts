@@ -8,15 +8,16 @@ export type PersonaColor = 'blue' | 'lavender' | 'pink' | 'ink' | 'gray';
 
 export const MOODS: Mood[] = ['neutral', 'love', 'like', 'unsure', 'skip', 'thinking', 'listening'];
 export const COLORS: PersonaColor[] = ['blue', 'lavender', 'pink', 'ink'];
-// v3 (D245): each persona is a colour-block orb with its dots inside. The keys are the stored
-// colour names (kept so existing personas keep their identity); each maps to a block from
-// lib/palette.ts (PERSONA_BLOCK). [highlight, middle, edge] of the orb's gradient, then the dots.
+// v4 (D248): each persona is a soft orb in the design system's colours with its dots inside.
+// The keys are the stored colour names (kept so existing personas keep their identity); each
+// maps to a tone from lib/palette.ts (PERSONA_TONE). [highlight, middle, edge] of the orb's
+// gradient, then the dots.
 export const ORB: Record<PersonaColor, [string, string, string, string]> = {
-  blue: ['#FFFFFF', '#A6D5FF', '#A6D5FF', '#141414'],
-  lavender: ['#CFC2FF', '#7B5CFA', '#4B2FD1', '#FFFFFF'],
-  pink: ['#FFFFFF', '#FFB5E3', '#FFB5E3', '#141414'],
-  ink: ['#262626', '#141414', '#141414', '#CDEA6A'],
-  gray: ['#FBF8F2', '#E4DED1', '#E4DED1', '#FFFFFF'],
+  blue: ['#FFFFFF', '#E5E5F9', '#D8D7F6', '#151C30'],
+  lavender: ['#666977', '#151C30', '#151C30', '#FFFFFF'],
+  pink: ['#FFFFFF', '#FBE4DC', '#F7CFC2', '#F0623C'],
+  ink: ['#FBE4DC', '#FF7954', '#F0623C', '#FFFFFF'],
+  gray: ['#F8F8FC', '#EDEDF2', '#EDEDF2', '#FFFFFF'],
 };
 
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));

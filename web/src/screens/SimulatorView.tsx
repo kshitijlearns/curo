@@ -10,7 +10,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { AskThread, useAskCuro } from '@/components/AskCuro';
-import { ErrorNote, Loading, TopBar } from '@/components/Chrome';
+import { ErrorNote, Loading, Ring } from '@/components/Chrome';
 import { Overlay } from '@/components/Overlay';
 import { Icon, type IconName } from '@/components/Icon';
 import { AvatarSkeleton, PersonaAvatar } from '@/components/PersonaAvatar';
@@ -18,7 +18,7 @@ import { PersonaChat, PersonaLabel, SectionHead } from '@/components/Personas';
 import type { Mood, PersonaColor } from '@/lib/avatar';
 import { api, uploadVideo, waitForJob, type S } from '@/lib/api';
 import { usePersonas, useProject, useSimulation } from '@/lib/hooks';
-import { blockAt, PERSONA_BLOCK, scoreBlock } from '@/lib/palette';
+import { PERSONA_TONE, toneAt } from '@/lib/palette';
 import { useApp } from '@/state/app';
 
 export const SIM_LABEL = 'Simulated by CURO’s AI audience. Not real comments.';
@@ -105,25 +105,10 @@ function SimStart({ parent }: { parent?: S['Simulation'] }) {
   const crowd = (personas.data?.personas ?? []).slice(0, 4);
   return (
     <>
-      {parent ? null : <TopBar />}
-      <div className="hero">
-        <span className="eyebrow">{parent ? 'New take' : 'Simulator'}</span>
-        <h1 className="display-title">
-          {parent ? (
-            <>
-              Show them
-              <br />
-              <span className="hl coral">take two</span>
-            </>
-          ) : (
-            <>
-              Test it before
-              <br />
-              you <span className="hl coral">post</span>
-            </>
-          )}
-        </h1>
-      </div>
+      <h1 className="page-title">{parent ? 'Take two' : 'Simulator'}</h1>
+      <p className="lede" style={{ marginBottom: 24 }}>
+        {parent ? 'Upload the new take. The same AI audience watches it again.' : 'Test your reel on an AI audience built from your followers, before you post.'}
+      </p>
 
       <div className="audience-strip">
         <span className="orb-stack" aria-hidden="true">
@@ -146,14 +131,14 @@ function SimStart({ parent }: { parent?: S['Simulation'] }) {
         hidden
         onChange={(e) => onFile(e.target.files?.[0])}
       />
-      <button className="drop blk-coral" disabled={!!busy} onClick={() => file.current?.click()}>
+      <button className="drop" disabled={!!busy} onClick={() => file.current?.click()}>
         <span className="drop-icon">
-          <Icon name="upload" size={26} strokeWidth={2.2} />
+          <Icon name="upload" size={26} strokeWidth={2} />
         </span>
         <strong>Upload your reel</strong>
         <span className="row" style={{ gap: 6, justifyContent: 'center' }}>
-          <span className="chip white">MP4 or MOV</span>
-          <span className="chip white">up to 90s</span>
+          <span className="tag white">MP4 or MOV</span>
+          <span className="tag white">up to 90s</span>
         </span>
       </button>
 
@@ -301,28 +286,21 @@ function SimResult({ id }: { id: string }) {
   return (
     <>
       {top}
-      <section className={`score-hero blk-${scoreBlock(score === null || score === undefined ? null : score / 100)}`} aria-label="Engagement score">
-        <div className="row between">
+      <section className="score-hero" aria-label="Engagement score">
+        <div className="score-hero-main">
           <span className="eyebrow">Engagement score</span>
+          <p className="score-line">
+            {score === null || score === undefined
+              ? 'Needs at least 5 of your posted reels with public counts to compare with.'
+              : `Beats ${score}% of your last ${crowd?.past_reels_scored ?? 0} reels on likes, comments and shares.`}
+          </p>
           {prev !== null && prev !== undefined && score !== null && score !== undefined ? (
-            <span className="chip ink">
+            <span className="tag white">
               {score >= prev ? '▲' : '▼'} {Math.abs(score - prev)} from your last take
             </span>
           ) : null}
         </div>
-        <div className="score-big" role="img" aria-label={`Engagement score: ${score ?? 'unknown'}${score !== null && score !== undefined ? ' of 100' : ''}`}>
-          {score ?? '—'}
-          <small>/100</small>
-        </div>
-        <div className="score-track" aria-hidden="true">
-          <i style={{ width: `${score ?? 0}%` }} />
-          {prev !== null && prev !== undefined ? <b style={{ left: `${prev}%` }} title="Previous take" /> : null}
-        </div>
-        <p className="score-line">
-          {score === null || score === undefined
-            ? 'Needs at least 5 of your posted reels with public counts to compare with.'
-            : `Beats ${score}% of your last ${crowd?.past_reels_scored ?? 0} reels on likes, comments and shares.`}
-        </p>
+        <Ring value={score} max={100} size={132} shadow className="score-ring" label={`Engagement score: ${score ?? 'unknown'}${score !== null && score !== undefined ? ' of 100' : ''}`} />
       </section>
       <p className="label-sim" role="note">
         <Icon name="sparkle" size={12} /> {SIM_LABEL}
@@ -336,8 +314,8 @@ function SimResult({ id }: { id: string }) {
       ) : null}
 
       {r.best_time ? (
-        <div className="best-time blk-lemon">
-          <span className="circle ink" aria-hidden="true">
+        <div className="best-time">
+          <span className="circle" aria-hidden="true">
             <Icon name="clock" size={20} strokeWidth={2} />
           </span>
           <span className="pill-row-main">
@@ -358,7 +336,7 @@ function SimResult({ id }: { id: string }) {
           <div className="comments">
             {crowd.comments.slice(0, 12).map((c) => (
               <button key={c.agent_no} className="comment" onClick={() => setAgent(c.agent_no)} aria-label={`Talk to Agent ${c.agent_no}`}>
-                <span className={`agent-dot blk-${PERSONA_BLOCK[c.color ?? ''] ?? 'paper'}`} aria-hidden="true">
+                <span className={`agent-dot tone-${PERSONA_TONE[c.color ?? ''] ?? 'lavender'}`} aria-hidden="true">
                   {c.agent_no}
                 </span>
                 <span className="comment-body">
@@ -389,13 +367,13 @@ function SimResult({ id }: { id: string }) {
           <div className="card paper">
             <div className="split-bar" aria-hidden="true">
               {crowd.segments.map((g, i) => (
-                <i key={g.key} className={`blk-${segBlock(crowd, g.label, i)}`} style={{ flex: g.share }} />
+                <i key={g.key} className={`tone-${segBlock(crowd, g.label, i)}`} style={{ flex: g.share }} />
               ))}
             </div>
             <div className="seg-legend">
               {crowd.segments.map((g, i) => (
                 <div key={g.key} className="seg">
-                  <i className={`blk-${segBlock(crowd, g.label, i)}`} aria-hidden="true" />
+                  <i className={`tone-${segBlock(crowd, g.label, i)}`} aria-hidden="true" />
                   <span className="pill-row-main">
                     <strong>
                       {g.label} <span className="muted">{Math.round(g.share * 100)}%</span>
@@ -428,7 +406,7 @@ function SimResult({ id }: { id: string }) {
 /** A segment's block: its persona's colour when the names match, else the rotation. */
 function segBlock(crowd: S['SimAudienceResult'], label: string, i: number) {
   const p = (crowd.personas ?? []).find((x) => x.short_name === label || x.name === label);
-  return p ? PERSONA_BLOCK[p.color] ?? blockAt(i) : blockAt(i);
+  return p ? PERSONA_TONE[p.color] ?? toneAt(i) : toneAt(i);
 }
 
 /** While the audience watches: a field of 120 dots lighting up, and the current step. */
@@ -440,7 +418,7 @@ function Watching({ text }: { text: string }) {
           <i key={i} style={{ animationDelay: `${((i * 37) % 120) * 22}ms` }} />
         ))}
       </div>
-      <span className="eyebrow" style={{ color: 'var(--lime)' }}>
+      <span className="eyebrow">
         1,000 AI followers
       </span>
       <strong className="watching-text">{text}</strong>
@@ -477,7 +455,7 @@ function PersonaGroups({ crowd, simId }: { crowd: S['SimAudienceResult']; simId:
         {(crowd.personas ?? []).map((p) => {
           const kept = p.kept_watching ?? 0;
           return (
-            <button key={p.persona_id} className={`group-card blk-${PERSONA_BLOCK[p.color] ?? 'paper'}`} onClick={() => setOpen(p.persona_id)} aria-label={`${p.name}: ${p.takeaway} Open their take`}>
+            <button key={p.persona_id} className={`group-card tone-${PERSONA_TONE[p.color] ?? 'lavender'}`} onClick={() => setOpen(p.persona_id)} aria-label={`${p.name}: ${p.takeaway} Open their take`}>
               <div className="row" style={{ gap: 12 }}>
                 <PersonaAvatar seed={p.avatar_seed} color={p.color as PersonaColor} mood={p.mood as Mood} size={48} name={p.name} share={p.share} decorative />
                 <span className="pill-row-main">
@@ -526,7 +504,7 @@ function PersonaGroups({ crowd, simId }: { crowd: S['SimAudienceResult']; simId:
       </p>
       {g ? (
         <Overlay labelledBy="sim-persona" onClose={() => setOpen(null)}>
-          <div className={`sheet-hero blk-${PERSONA_BLOCK[g.color] ?? 'paper'}`}>
+          <div className={`sheet-hero tone-${PERSONA_TONE[g.color] ?? 'lavender'}`}>
             <div className="row between" style={{ alignItems: 'flex-start' }}>
               <PersonaAvatar seed={g.avatar_seed} color={g.color as PersonaColor} mood={g.mood as Mood} size={72} name={g.name} share={g.share} />
               <button className="circle white" onClick={() => setOpen(null)} aria-label="Close">
@@ -568,22 +546,19 @@ function PersonaGroups({ crowd, simId }: { crowd: S['SimAudienceResult']; simId:
 }
 
 const METRIC_ICON = { views: 'views', likes: 'likes', comments: 'comments', shares: 'shares', saves: 'bookmark' } as const;
-const METRIC_BLOCK = { views: 'violet', likes: 'pink', comments: 'sky', shares: 'lime', saves: 'paper' } as const;
 
 function Predictions({ crowd }: { crowd: S['SimAudienceResult'] }) {
   return (
     <section aria-label="Predicted ranges">
       <SectionHead title="First 7 days" hint="predicted range" />
-      <div className="metric-grid">
+      <div className="card metric-card">
         {crowd.predictions.map((p) => (
-          <div key={p.metric} className={`metric blk-${METRIC_BLOCK[p.metric]}${p.metric === 'views' ? ' wide' : ''}`}>
-            <div className="row between">
-              <span className="metric-name">
-                <Icon name={METRIC_ICON[p.metric]} size={15} strokeWidth={2} /> {METRIC[p.metric]}
-              </span>
-              {p.simulated ? <span className="chip white tiny">simulated</span> : null}
-            </div>
-            <b className="metric-range">{p.count === null || p.count === undefined ? 'unknown' : `${fmt(p.count_low)}–${fmt(p.count_high)}`}</b>
+          <div key={p.metric} className="metric-row">
+            <span className="metric-name">
+              <Icon name={METRIC_ICON[p.metric]} size={18} strokeWidth={1.8} /> {METRIC[p.metric]}
+              {p.simulated ? <small> simulated</small> : null}
+            </span>
+            <b className="pill-score">{p.count === null || p.count === undefined ? 'unknown' : `${fmt(p.count_low)}–${fmt(p.count_high)}`}</b>
           </div>
         ))}
       </div>
@@ -607,23 +582,21 @@ function SkipCurve({ points }: { points: S['SkipPoint'][] }) {
   return (
     <section className="curve-card" aria-label="Skip curve">
       <div className="row between">
-        <span className="eyebrow" style={{ color: 'var(--lime)' }}>
-          Who keeps watching
-        </span>
-        <span className="chip clear">{end}% to the end</span>
+        <span className="eyebrow">Who keeps watching</span>
+        <span className="tag peach">{end}% to the end</span>
       </div>
       <div className="curve-big">
         {Math.round(mid.watching * 100)}%<small> still watching at {mmss(mid.t)}</small>
       </div>
       <svg viewBox={`0 -6 ${W} ${H + 24}`} width="100%" role="img" aria-label={`Share of agents still watching each second; ${end}% reach the end.`}>
-        <line x1={0} y1={H} x2={W} y2={H} stroke="rgba(255,255,255,.2)" />
-        <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="rgba(255,255,255,.12)" strokeDasharray="4 4" />
-        <path d={`${d} L${W},${H} L0,${H} Z`} fill="var(--lime)" opacity={0.18} />
-        <path d={d} fill="none" stroke="var(--lime)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
-        <text x={0} y={H + 16} fontSize={11} fill="rgba(255,255,255,.6)">
+        <line x1={0} y1={H} x2={W} y2={H} stroke="var(--light-grey)" />
+        <line x1={0} y1={H / 2} x2={W} y2={H / 2} stroke="var(--light-grey)" strokeDasharray="4 4" />
+        <path d={`${d} L${W},${H} L0,${H} Z`} fill="var(--peach)" opacity={0.9} />
+        <path d={d} fill="none" stroke="var(--coral)" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+        <text x={0} y={H + 16} fontSize={11} fill="var(--muted)">
           0:00
         </text>
-        <text x={W} y={H + 16} fontSize={11} fill="rgba(255,255,255,.6)" textAnchor="end">
+        <text x={W} y={H + 16} fontSize={11} fill="var(--muted)" textAnchor="end">
           {mmss(max)}
         </text>
       </svg>
@@ -632,30 +605,28 @@ function SkipCurve({ points }: { points: S['SkipPoint'][] }) {
 }
 
 function Explain({ ex }: { ex: S['AudienceExplain'] }) {
-  const block = (title: string, items: S['TimedText'][], tone: string, icon: IconName) =>
+  const block = (title: string, bold: string, items: S['TimedText'][], sign: '+' | '−' | '→') =>
     items.length ? (
-      <section className={`panel-block ${tone}`} aria-label={title}>
-        <h3 className="panel-title">
-          <span className="circle sm white" aria-hidden="true">
-            <Icon name={icon} size={15} strokeWidth={2.2} />
-          </span>
-          {title}
-        </h3>
-        {items.map((it, i) => (
-          <div key={i} className="pill-row static">
-            {it.at_s !== null && it.at_s !== undefined ? <span className="time-chip">{mmss(it.at_s)}</span> : null}
-            <span className="pill-row-main">
-              <strong className="wrap-text">{it.text}</strong>
-            </span>
-          </div>
-        ))}
+      <section aria-label={title}>
+        <SectionHead title={title} bold={bold} />
+        <div className="card explain-card">
+          {items.map((it, i) => (
+            <div key={i} className="explain-row">
+              <span className="explain-sign" aria-hidden="true">
+                {sign}
+              </span>
+              <span className="grow">{it.text}</span>
+              {it.at_s !== null && it.at_s !== undefined ? <span className="pill-score">{mmss(it.at_s)}</span> : null}
+            </div>
+          ))}
+        </div>
       </section>
     ) : null;
   return (
     <>
-      {block('What’s working', ex.working ?? [], 'lime', 'check')}
-      {block('What’s holding it back', ex.holding ?? [], 'coral', 'close')}
-      {block('What to change', ex.edits ?? [], 'sky', 'bolt')}
+      {block('What’s working', 'working', ex.working ?? [], '+')}
+      {block('What’s holding it back', 'holding it back', ex.holding ?? [], '−')}
+      {block('What to change', 'change', ex.edits ?? [], '→')}
     </>
   );
 }

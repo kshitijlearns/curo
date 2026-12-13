@@ -1649,6 +1649,39 @@ the skip curve on a dark card, findings as timestamped rows, each persona group 
 a field of lighting-up dots while the audience watches. Every number and label shown is one
 the API already returns; the simulated and persona labels stay wherever they appeared.
 
+## v4 · Soft editorial (the redesign after v3)
+
+### D248 · The "soft editorial" design system — settled (replaces D245's colour blocks)
+From the "Curo — Design System & Visual Language" brief and its five reference screens. Off-white
+paper (#F8F8FC), midnight-navy type (#151C30), two pastel surfaces — soft lavender (#E5E5F9) for
+primary cards, soft peach (#FBE4DC) for secondary ones — and one accent, coral (#FF7954), used
+only for what you can act on, what's active and progress. Muted grey (#666977) for secondary text,
+light grey (#EDEDF2) for tracks and dividers; four quiet tints (coral deep, lavender deep,
+lavender ink, peach deep) for pressed states, chips, outlines and pills. Playfair Display for the
+brand, page and section headings and card titles (selected words in bold); Inter for everything
+else. No visible borders, flat colour, hierarchy from type and space; score rings, hearts and
+other floating buttons may overlap a card's edge for depth. `lib/palette.ts` and `palette.test.ts`
+still guard every hex. Persona colour names are unchanged (identities stay); they map to tones and
+to new orb colours (`avatar.ts`).
+
+### D249 · The shell: a sticky "Curo" bar with the profile button — settled (replaces D246's Account FAB)
+"Cu**ro**" and an outlined profile button stay at the top on every tab; the profile opens Account
+with Saved (drafts and opportunity areas) first. The Nav is a white pill: the open tab's icon on a
+coral square, its label coral. Scores are rings (a coral arc on a light-grey track, "7/10").
+Section titles start with a coral dot.
+
+### D250 · Studio reads like a chat; a fixed line replaces the persona row — settled
+Opened from the Nav, Studio is a chat: type any idea and Curo answers with a scored card and
+"Make this". A project runs on a four-step stepper (the open step a coral pill with its name).
+Ideas have no Composer (you pick one: lavender cards, the ring over the left edge, an arrow);
+on Script, Storyboard and Caption a fixed line above the Composer says what it's for ("Dump your
+script idea here if you have something on your mind."), replacing the persona row in the dock.
+The script shows each beat's time in coral, what it does in italics and the line in a lavender
+box, with a highlight where Curo expects it to drive comments, likes or shares. The storyboard is a
+row of line-drawn frames, the one in front showing its time, shot and what to do. Captions keep
+the five-hashtag limit; the end of the flow is "Save draft" (the Simulator is one tap away in the
+Nav), not a big "Test it in the Simulator" button.
+
 ## Schema additions (beyond the MVP doc's key columns; built in Phase 2, in `db/migrations/`)
 
 | Column | Why |

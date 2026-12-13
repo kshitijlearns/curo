@@ -1,11 +1,12 @@
 'use client';
 /**
- * Account (v3): opened from Home's floating button. Who you are, what's left on your plan, what
- * you saved (drafts and opportunity areas) and the rest of the settings one tap away.
+ * Account (v3, v4): opened from the profile button in the top bar. Who you are, what you saved
+ * (drafts and opportunity areas), what's left on your plan and the rest of the settings.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
+import { SectionTitle } from '@/components/Chrome';
 import { Icon, type IconName } from '@/components/Icon';
 import type { Limit } from '@/lib/api';
 import { useBilling, useMe } from '@/lib/hooks';
@@ -39,10 +40,10 @@ export function AccountView() {
         <span className="profile-avatar" aria-hidden="true">
           {initial}
         </span>
-        <h1 className="display-title" style={{ fontSize: 34 }}>
+        <h1 className="profile-name">
           {name}
         </h1>
-        {handle ? <span className="chip ink">@{handle}</span> : null}
+        {handle ? <span className="tag">@{handle}</span> : null}
         {a ? (
           <div className="stat-row">
             <Stat value={compact(a.followers)} label="followers" />
@@ -52,19 +53,22 @@ export function AccountView() {
         ) : null}
       </section>
 
+      <SectionTitle title="Saved" small />
+      <SavedView />
+
       {b ? (
-        <section className="card lemon plan" aria-label="Plan and credits">
+        <section className="card peach plan" aria-label="Plan and credits">
           <div className="row between">
             <div>
               <span className="eyebrow">Your plan</span>
-              <h2 className="block-title">{b.plan === 'pro' ? 'Pro' : 'Free'}</h2>
+              <h2 className="title-serif">{b.plan === 'pro' ? 'Pro' : 'Free'}</h2>
             </div>
             {b.plan !== 'pro' ? (
-              <button className="btn small ink" onClick={upgrade}>
+              <button className="btn small" onClick={upgrade}>
                 <Icon name="bolt" size={16} strokeWidth={2} filled /> Go Pro
               </button>
             ) : (
-              <span className="chip white">
+              <span className="tag white">
                 {b.status === 'cancelled' ? 'Ends' : 'Renews'} {fmtDay(b.period_end)}
               </span>
             )}
@@ -90,11 +94,9 @@ export function AccountView() {
         </section>
       ) : null}
 
-      <h2 className="section-label">Saved</h2>
-      <SavedView />
 
-      <h2 className="section-label">More</h2>
-      <div className="panel-block pink">
+      <SectionTitle title="More" small />
+      <div className="panel-block">
         <MenuRow href="/recaps" icon="play" label="All your recaps" />
         <MenuRow href="/settings" icon="gear" label="Plan, memory and settings" />
         <button

@@ -1,6 +1,6 @@
 'use client';
 /**
- * Follower Personas in the app (v2.2, v3 look): Home's podium, ranking and "They want more of"
+ * Follower Personas in the app (v2.2, v4 look): Home's podium, ranking and "They want more of"
  * rows, the detail sheet, persona chat, the Studio persona row with its popovers, and the
  * "Who this is for" list. Every surface carries the
  * label "Built from your public comments. Personas are summaries, not real people."
@@ -8,12 +8,13 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState } from 'react';
 
+import { SectionTitle } from './Chrome';
 import { Icon } from './Icon';
 import { Overlay } from './Overlay';
 import { AvatarSkeleton, PersonaAvatar } from './PersonaAvatar';
 import { api, personaChatStream, type S } from '@/lib/api';
 import type { Mood, PersonaColor } from '@/lib/avatar';
-import { blockAt, PERSONA_BLOCK } from '@/lib/palette';
+import { PERSONA_TONE, toneAt } from '@/lib/palette';
 import { usePersona, usePersonaChatHistory, usePersonaReactions, usePersonas } from '@/lib/hooks';
 import { useApp } from '@/state/app';
 
@@ -122,7 +123,7 @@ export function PersonaPodium() {
     return (
       <section aria-label={title}>
         <SectionHead title={title} />
-        <div className="card coral" role="alert">
+        <div className="card peach" role="alert">
           <p>This section didn’t load.</p>
           <button className="btn small" style={{ marginTop: 10 }} onClick={() => q.refetch()}>
             Try again
@@ -134,12 +135,12 @@ export function PersonaPodium() {
   const max = Math.max(...cards.map((c) => c.share), 0.01);
   return (
     <section aria-label={title} className="followers">
-      <SectionHead title={title} hint={ready ? 'by share of comments' : undefined} />
+      <SectionHead title={title} bold="followers" hint={ready ? 'by share of comments' : undefined} />
       <div className="podium">
         {(ready ? PODIUM.filter((i) => i < cards.length) : [1, 0, 2, 3]).map((rank) => {
           const p = ready ? cards[rank] : undefined;
           const h = p ? 74 + Math.round((p.share / max) * 108) : [150, 182, 128, 104][rank];
-          const block = p ? PERSONA_BLOCK[p.color] ?? 'paper' : 'paper';
+          const block = p ? PERSONA_TONE[p.color] ?? 'lavender' : 'lavender';
           return (
             <div key={rank} className="podium-col" style={{ ['--h' as string]: `${h}px`, ['--i' as string]: rank }}>
               {p ? (
@@ -153,7 +154,7 @@ export function PersonaPodium() {
                   <AvatarSkeleton size={rank === 0 ? 64 : 52} seed={(rank + 1) * 7919} />
                 </div>
               )}
-              <div className={`podium-bar blk-${block}`}>
+              <div className={`podium-bar tone-${block}`}>
                 {p ? <span className="podium-pct">{p.share_pct}%</span> : null}
               </div>
             </div>
@@ -176,12 +177,12 @@ export function PersonaPodium() {
             ))}
           </div>
         ) : (
-          <p className="small" style={{ opacity: 0.7, margin: 0 }}>
+          <p className="small muted" style={{ margin: 0 }}>
             Your follower personas are being built from your comments.
           </p>
         )}
-        {q.data?.early_guess ? <p className="small" style={{ opacity: 0.7, margin: '10px 4px 0' }}>Early guess: post and reply to comments to sharpen them.</p> : null}
-        <PersonaLabel style={{ margin: '12px 4px 0', color: 'rgba(255,255,255,.6)' }} />
+        {q.data?.early_guess ? <p className="small muted" style={{ margin: '10px 0 0' }}>Early guess: post and reply to comments to sharpen them.</p> : null}
+        <PersonaLabel style={{ margin: '14px 0 0' }} />
       </div>
       {open ? <PersonaSheet id={open} onClose={() => setOpen(null)} /> : null}
     </section>
@@ -197,7 +198,7 @@ export function WantsPanel() {
   if (!rows.length) return null;
   return (
     <section aria-label="They want more of">
-      <SectionHead title="They want more of" />
+      <SectionHead title="They want more of" bold="more of" />
       <div className="panel-block pink">
         {rows.slice(0, 6).map(({ p, w }) => (
           <div key={`${p.id}-${w}`} className="pill-row">
@@ -216,14 +217,10 @@ export function WantsPanel() {
   );
 }
 
-/** A section title in the big type, with an optional quiet hint or action on the right. */
-export function SectionHead({ title, hint, action }: { title: string; hint?: string; action?: React.ReactNode }) {
-  return (
-    <div className="section-head">
-      <h2>{title}</h2>
-      {action ?? (hint ? <span className="hint">{hint}</span> : null)}
-    </div>
-  );
+/** A section title (v4): the coral dot and Playfair, the last word (or `bold`) in bold, with an
+ *  optional quiet hint or action on the right. */
+export function SectionHead({ title, bold, hint, action }: { title: string; bold?: string; hint?: string; action?: React.ReactNode }) {
+  return <SectionTitle title={title} bold={bold} small aside={action ?? (hint ? <span className="hint">{hint}</span> : undefined)} />;
 }
 
 export const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
@@ -235,7 +232,7 @@ export function PersonaSheet({ id, onClose, context = 'home', contextId = null }
   const p = q.data;
   const [chat, setChat] = useState(context !== 'home');
   const titleId = useId();
-  const block = p ? PERSONA_BLOCK[p.color] ?? 'paper' : 'paper';
+  const block = p ? PERSONA_TONE[p.color] ?? 'lavender' : 'lavender';
   return (
     <Overlay labelledBy={titleId} onClose={onClose}>
       <div className="persona-sheet">
@@ -248,7 +245,7 @@ export function PersonaSheet({ id, onClose, context = 'home', contextId = null }
           </div>
         ) : (
           <>
-            <div className={`persona-hero blk-${block}`}>
+            <div className={`persona-hero tone-${block}`}>
               <div className="row between" style={{ alignItems: 'flex-start' }}>
                 <PersonaAvatar seed={p.avatar_seed} color={p.color as PersonaColor} mood={p.mood as Mood} size={104} name={p.name} share={p.share} />
                 <button className="circle white" onClick={onClose} aria-label="Close">
@@ -295,7 +292,7 @@ export function PersonaSheet({ id, onClose, context = 'home', contextId = null }
               <Block title="Their favourite reels">
                 <div className="fav-reels">
                   {p.favourite_reels.map((r, i) => (
-                    <div key={r.id} className={`fav blk-${blockAt(i + 1)}`}>
+                    <div key={r.id} className={`fav tone-${toneAt(i + 1)}`}>
                       <Icon name="play" size={16} />
                       <span className="fav-title">{r.title}</span>
                       <span className="fav-n">{r.comments} comments</span>
@@ -316,7 +313,7 @@ export function PersonaSheet({ id, onClose, context = 'home', contextId = null }
             <Block title="Language mix">
               <div className="lang-bar" aria-hidden="true">
                 {p.language.map((l, i) => (
-                  <i key={l.name} className={`blk-${blockAt(i)}`} style={{ flex: l.share ?? 1 / p.language.length }} />
+                  <i key={l.name} className={`tone-${toneAt(i)}`} style={{ flex: l.share ?? 1 / p.language.length }} />
                 ))}
               </div>
               <p className="small" style={{ marginTop: 8 }}>

@@ -44,6 +44,7 @@ vi.mock('@/lib/hooks', () => ({
   useOnboardingStatus: () => ({ data: undefined }),
   useOpportunities: () => ({ isLoading: false, data: [] }),
   useTrends: () => ({ isLoading: false, data: [] }),
+  useSaveOpportunity: () => ({ isPending: false, mutate() {} }),
 }));
 
 import { HomeView } from './HomeView';
@@ -65,10 +66,11 @@ afterEach(() => {
 });
 
 describe('Home', () => {
-  it('shows the v3 sections in order, followers first', () => {
+  it('shows the v4 sections in order, opportunity areas first', () => {
     mount();
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Opportunity Area');
     const titles = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(titles).toEqual(['Your followers', 'They want more of', 'Your Creator Recap', 'Opportunity areas', 'Trending for you']);
+    expect(titles).toEqual(['Trending for you', 'Your followers', 'They want more of', 'Your Creator Recap']);
     expect(screen.queryByText('What your followers will love')).toBeNull();
   });
 
