@@ -63,3 +63,9 @@ def test_supabase_url_without_a_scheme_or_with_a_path_is_tidied():
     assert tidy_supabase_url("https://abc.supabase.co") == "https://abc.supabase.co"
     assert tidy_supabase_url("http://localhost:54321") == "http://localhost:54321"
     assert tidy_supabase_url("") == ""
+
+
+def test_a_bare_supabase_project_ref_becomes_its_url():
+    from curo.config import tidy_supabase_url
+
+    assert tidy_supabase_url("abcdefghijklmnopqrst") == "https://abcdefghijklmnopqrst.supabase.co"

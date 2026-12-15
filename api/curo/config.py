@@ -7,6 +7,7 @@ This is the only module that knows about MOCK_MODE. Business logic asks
 from __future__ import annotations
 
 import os
+import re
 import secrets
 from datetime import datetime
 from functools import lru_cache
@@ -26,7 +27,11 @@ def tidy_supabase_url(url: str) -> str:
     if not url:
         return url
     if "://" not in url:
-        url = "https://" + url
+        # A bare project ref (the id in the dashboard's URL) stands for its .supabase.co host.
+        if re.fullmatch(r"[a-z0-9]{15,40}", url):
+            url = f"https://{url}.supabase.co"
+        else:
+            url = "https://" + url
     url = url.rstrip("/")
     for suffix in ("/rest/v1", "/auth/v1", "/storage/v1"):
         if url.endswith(suffix):

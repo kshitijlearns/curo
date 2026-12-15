@@ -113,6 +113,10 @@ def verify_token(token: str) -> User:
         hint = ""
         if alg == "HS256" and not get_settings().supabase_jwt_secret_configured:
             hint = " (HS256 token but SUPABASE_JWT_SECRET is not set)"
+        elif isinstance(exc, jwt.PyJWKClientError):
+            # The project URL is public (the web app ships it), so naming its host is safe.
+            host = get_settings().supabase_url.split("://", 1)[-1].split("/", 1)[0]
+            hint = f" (fetching keys from SUPABASE_URL host {host!r})"
         log.warning(
             "rejected session token: alg=%s %s: %s%s",
             alg,
