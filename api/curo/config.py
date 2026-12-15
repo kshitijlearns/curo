@@ -7,6 +7,7 @@ This is the only module that knows about MOCK_MODE. Business logic asks
 from __future__ import annotations
 
 import os
+import secrets
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -168,8 +169,14 @@ class Settings(BaseSettings):
             raise ValueError("EMBEDDING_DIM must be 768: the pgvector column is fixed at 768")
         if not self.supabase_jwt_secret:
             if self.app_env in ("staging", "production"):
-                raise ValueError("SUPABASE_JWT_SECRET is required outside development")
-            self.supabase_jwt_secret = DEV_JWT_SECRET
+                if self.provider("auth") != "supabase" or not self.supabase_url:
+                    raise ValueError("SUPABASE_JWT_SECRET is required outside development")
+                # Supabase on asymmetric signing keys: tokens are checked against the
+                # project's public keys, so no shared secret is needed. A random one keeps
+                # HS256 tokens (and local upload signatures) from verifying at all.
+                self.supabase_jwt_secret = secrets.token_urlsafe(48)
+            else:
+                self.supabase_jwt_secret = DEV_JWT_SECRET
         if self.app_env == "production" and self.supabase_jwt_secret == DEV_JWT_SECRET:
             raise ValueError("Refusing to run production with the development JWT secret")
         return self

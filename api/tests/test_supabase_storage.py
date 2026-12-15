@@ -10,7 +10,7 @@ import pytest
 from curo.providers.storage.base import StorageError
 from curo.providers.storage.supabase import SupabaseStorage
 
-KEY = "service-role-test"
+KEY = "sb_secret_test"
 
 
 class FakeSupabase:
@@ -22,7 +22,8 @@ class FakeSupabase:
         self.calls: list[str] = []
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
-        assert req.headers["authorization"] == f"Bearer {KEY}" and req.headers["apikey"] == KEY
+        assert req.headers["apikey"] == KEY
+        assert "authorization" not in req.headers  # an sb_secret_ key is not a JWT
         path = req.url.path.removeprefix("/storage/v1")
         self.calls.append(f"{req.method} {path}")
         missing = httpx.Response(400, json={"statusCode": "404", "error": "not_found"})

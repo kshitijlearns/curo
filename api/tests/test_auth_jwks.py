@@ -52,3 +52,21 @@ def test_hs256_still_works_and_unsigned_tokens_are_refused():
     unsigned = jwt.encode(_claims(uid), None, algorithm="none")
     with pytest.raises(HTTPException):
         auth.verify_token(unsigned)
+
+
+def test_production_with_supabase_signing_keys_needs_no_jwt_secret(monkeypatch):
+    from curo.config import DEV_JWT_SECRET, Settings
+
+    monkeypatch.delenv("SUPABASE_JWT_SECRET", raising=False)
+    s = Settings(
+        _env_file=None,
+        app_env="production",
+        auth_provider="supabase",
+        supabase_url="https://abc.supabase.co",
+        supabase_jwt_secret="",
+    )
+    assert s.supabase_jwt_secret and s.supabase_jwt_secret != DEV_JWT_SECRET
+    with pytest.raises(ValueError, match="SUPABASE_JWT_SECRET"):
+        Settings(
+            _env_file=None, app_env="production", auth_provider="local", supabase_jwt_secret=""
+        )

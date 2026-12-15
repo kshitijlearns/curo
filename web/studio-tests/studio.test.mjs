@@ -249,3 +249,13 @@ test("takes are encoded as 16-bit PCM WAV and face readings become plain numbers
 test("the actions module lists the same actions it registers", () => {
   assert.equal(definitions().length, 19);
 });
+
+test("the studio is built for the right address on each kind of deployment", async () => {
+  const { siteOrigin } = await import("../scripts/build-studio.mjs");
+  assert.equal(siteOrigin({}), "http://localhost:3000");
+  const prod = { VERCEL_ENV: "production", VERCEL_PROJECT_PRODUCTION_URL: "curo.example.app", VERCEL_BRANCH_URL: "curo-git-main.example.app" };
+  assert.equal(siteOrigin(prod), "https://curo.example.app");
+  assert.equal(siteOrigin({ ...prod, VERCEL_ENV: "preview", VERCEL_BRANCH_URL: "curo-git-x.example.app" }), "https://curo-git-x.example.app");
+  assert.equal(siteOrigin({ ...prod, CURO_SITE_ORIGIN: "https://mine.example" }), "https://mine.example");
+  assert.throws(() => siteOrigin({ CURO_SITE_ORIGIN: "http://mine.example" }));
+});

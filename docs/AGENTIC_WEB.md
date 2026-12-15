@@ -82,23 +82,23 @@ What can't be free, and what the free plans cost in other ways:
 
 Do these in your own accounts. Never paste a key into chat or commit one.
 
-1. **Supabase**: create a project. From its settings, copy the project URL, the service-role
-   key, the JWT secret (only needed if the project still signs with it; projects on the newer
-   signing keys are checked against their public keys automatically) and the **Session
-   pooler** connection string (Render can't reach the direct IPv6 one). Copy the anon key for
-   the web app.
+1. **Supabase**: create a project. Copy the project URL, the **secret key** (`sb_secret_…`;
+   the legacy `service_role` key also works), the **publishable key** for the web app, and
+   the **Session pooler** connection string with your database password filled in (Render
+   can't reach the direct IPv6 one). No JWT secret is needed: sign-ins are checked against
+   the project's public keys. Set `SUPABASE_JWT_SECRET` only if your project still signs
+   with the legacy secret.
 2. **Upstash**: create a Redis database and copy its `rediss://` URL.
 3. **Google AI Studio**: create a Gemini API key on the free tier.
 4. **Apify**: copy your API token from Settings → Integrations.
 5. **Tavily**: copy your API key.
 6. **Render**: New → Blueprint → this repo. It reads `render.yaml`; fill in the values it asks
-   for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`,
-   `REDIS_URL`, `GEMINI_API_KEY`, `APIFY_TOKEN`, `TAVILY_API_KEY` and
-   `AGENTIC_PUBLIC_ORIGIN` (your Vercel address). The first start runs the database
+   for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `REDIS_URL`, `GEMINI_API_KEY`, `APIFY_TOKEN`, `TAVILY_API_KEY`. The first start runs the database
    migrations.
 7. **Vercel**: on the existing project set `API_ORIGIN` to the Render address,
-   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`. `CURO_SITE_ORIGIN` is
-   optional: by default the build uses the production domain. Redeploy.
+   `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` (the publishable key). `CURO_SITE_ORIGIN` is
+   optional: by default the build uses the branch address on a preview and the production
+   domain in production. Tick Preview as well as Production for each variable. Redeploy.
 8. Open `https://<your-site>/studio`, sign in, and read your Instagram.
 
 ## Running it locally

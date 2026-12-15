@@ -29,16 +29,12 @@ services:
       # No paid worker service: jobs run in a thread inside the API.
       - key: QUEUE_MODE
         value: thread
-      - key: AGENTIC_PUBLIC_ORIGIN
-        sync: false # your Vercel site, e.g. https://curo-sand.vercel.app
       - key: DATABASE_URL
         sync: false # Supabase "Session pooler" string (Render has no IPv6 for the direct one)
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
-        sync: false
-      - key: SUPABASE_JWT_SECRET
-        sync: false
+        sync: false # the project's secret key (sb_secret_...) or legacy service_role key
       - key: REDIS_URL
         sync: false # Upstash: rediss://default:<password>@<host>:6379
       - key: GEMINI_API_KEY

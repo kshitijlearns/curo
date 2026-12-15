@@ -1,4 +1,5 @@
-"""Supabase Storage (free plan: 1 GB), through its REST API with the service-role key.
+"""Supabase Storage (free plan: 1 GB), through its REST API with the project's secret key
+(SUPABASE_SERVICE_ROLE_KEY: a new sb_secret_ key or the legacy service_role key).
 
 The key stays on the server. Buckets are created private on first use. Signed uploads point
 at Supabase itself, so the app sends the file straight there, never through CURO's API.
@@ -42,6 +43,14 @@ def _when(text: str | None) -> datetime:
         return clock.now()
 
 
+def _auth_headers(key: str) -> dict[str, str]:
+    """A new-style secret key (sb_secret_...) goes in ``apikey`` only, as Supabase asks; a
+    legacy service_role key is a JWT and also goes in ``Authorization``."""
+    if key.startswith("eyJ"):
+        return {"apikey": key, "Authorization": f"Bearer {key}"}
+    return {"apikey": key}
+
+
 class SupabaseStorage(StorageProvider):
     name = "supabase"
 
@@ -54,7 +63,7 @@ class SupabaseStorage(StorageProvider):
         self.key = service_role_key
         self._client = httpx.Client(
             base_url=f"{self.url}/storage/v1",
-            headers={"Authorization": f"Bearer {service_role_key}", "apikey": service_role_key},
+            headers=_auth_headers(service_role_key),
             timeout=_TIMEOUT,
             transport=transport,
         )

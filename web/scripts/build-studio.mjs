@@ -17,7 +17,11 @@ const WEB = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = path.join(WEB, "public", "studio");
 
 export function siteOrigin(env = process.env) {
+  // A Vercel preview serves its own copy of the API routes, so its studio must point at the
+  // branch's stable address, not production's.
+  const preview = env.VERCEL_ENV === "preview" && env.VERCEL_BRANCH_URL;
   const raw = env.CURO_SITE_ORIGIN
+    || (preview ? `https://${env.VERCEL_BRANCH_URL}` : "")
     || (env.VERCEL_PROJECT_PRODUCTION_URL ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}` : "")
     || "http://localhost:3000";
   const url = new URL(raw);
