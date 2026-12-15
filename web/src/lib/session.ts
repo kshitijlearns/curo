@@ -53,12 +53,25 @@ export async function signedIn(): Promise<boolean> {
   return Boolean(await getToken());
 }
 
+/**
+ * Where a link in Supabase's sign-in mail returns to: the home page of the site the person
+ * signed up on, so a preview or production deploy never sends them to localhost. Supabase
+ * only honours it when the address is in the project's Redirect URLs list.
+ */
+export function emailRedirect(origin: string | undefined): string | undefined {
+  if (!origin || !/^https?:\/\//.test(origin)) return undefined;
+  return `${origin.replace(/\/+$/, '')}/`;
+}
+
 /** Send the code. Returns the code itself only from the local development stub. */
 export async function sendCode(email: string): Promise<string | null> {
   if (usesSupabase) {
     const { error } = await (await supabase()).auth.signInWithOtp({
       email,
-      options: { shouldCreateUser: true },
+      options: {
+        shouldCreateUser: true,
+        emailRedirectTo: emailRedirect(typeof window === 'undefined' ? undefined : window.location.origin),
+      },
     });
     if (error) throw new Error(error.message);
     return null;

@@ -108,6 +108,17 @@ async function renewSession(storage, fetchFn) {
   }
 }
 
+/** True when a response is the hosting gateway's, sent while CURO's API is still waking. */
+export async function isWakingResponse(res) {
+  if (![502, 503, 504].includes(res.status)) return false;
+  try {
+    const body = await res.clone().json();
+    return !body?.detail; // CURO's own refusals carry a detail; a gateway's page doesn't
+  } catch {
+    return true;
+  }
+}
+
 /** An API refusal, with the server's code and message. */
 export class StudioError extends Error {
   constructor(status, code, message) {
@@ -123,9 +134,22 @@ export class StudioError extends Error {
  * as {ok: false, reason, code} and changes nothing; anything else unexpected throws.
  */
 export class StudioPage {
-  constructor({ fetchImpl = globalThis.fetch?.bind(globalThis), storage = globalThis.localStorage } = {}) {
+  constructor({
+    fetchImpl = globalThis.fetch?.bind(globalThis),
+    storage = globalThis.localStorage,
+    wakeWaitMs = 90000,
+    wakeStepMs = 5000,
+    sleep = (ms) => new Promise((r) => setTimeout(r, ms)),
+  } = {}) {
     this.fetch = fetchImpl;
     this.storage = storage;
+    // CURO's API runs on a free plan that sleeps when idle and takes up to a minute to
+    // wake. Reads wait for it (wakeWaitMs) instead of failing, and onWaking lets the page
+    // say so meanwhile.
+    this.wakeWaitMs = wakeWaitMs;
+    this.wakeStepMs = wakeStepMs;
+    this.sleep = sleep;
+    this.onWaking = null;
     this.projectId = null;
     this.state = null;
     this.listeners = new Set();
@@ -151,7 +175,7 @@ export class StudioPage {
       headers["Content-Type"] = "application/json";
       payload = JSON.stringify(body);
     }
-    const res = await this.fetch(`${API}${path}`, { method, headers, body: payload });
+    const res = await this._send(method, `${API}${path}`, { method, headers, body: payload });
     let data = null;
     try { data = await res.json(); } catch { data = null; }
     if (!res.ok) {
@@ -161,6 +185,32 @@ export class StudioPage {
       throw new StudioError(res.status, code, message);
     }
     return data;
+  }
+
+  /**
+   * Send one request. A read (GET) that finds the API still waking (no answer, or a
+   * gateway error with no CURO reason) is tried again until wakeWaitMs runs out. Writes
+   * are sent once, so a slow start never makes one happen twice.
+   */
+  async _send(method, url, init) {
+    const started = Date.now();
+    for (;;) {
+      let res = null;
+      let failure = null;
+      try {
+        res = await this.fetch(url, init);
+      } catch (e) {
+        failure = e;
+      }
+      const waking = failure || (res && await isWakingResponse(res));
+      if (!waking) return res;
+      if (method !== "GET" || Date.now() - started + this.wakeStepMs > this.wakeWaitMs) {
+        if (failure) throw new StudioError(503, "api_unreachable", "CURO's server didn't answer. Wait a minute, then press Refresh.");
+        return res;
+      }
+      try { this.onWaking?.(); } catch (e) { console.error(e); }
+      await this.sleep(this.wakeStepMs);
+    }
   }
 
   /** Run an operation; turn an API refusal (4xx, 503) into {ok: false} for the agent. */

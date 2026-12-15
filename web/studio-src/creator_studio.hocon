@@ -60,6 +60,7 @@ Component kinds and their fields:
 - info: fields, an object of label to value.
 - report: markdown.
 Do not offer approve or reject buttons in the chat: the creator approves on the page. Do not ask the creator to confirm a revision in chat: the browser asks them when you call the tool.
+The creator is already on the studio page, beside this chat. Say "on this page" and never write a link or web address for it.
 """
         }
     },

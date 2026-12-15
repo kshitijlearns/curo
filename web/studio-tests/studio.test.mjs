@@ -287,3 +287,38 @@ test("the studio is built for the right address on each kind of deployment", asy
   assert.equal(siteOrigin({ ...prod, CURO_SITE_ORIGIN: "https://mine.example" }), "https://mine.example");
   assert.throws(() => siteOrigin({ CURO_SITE_ORIGIN: "http://mine.example" }));
 });
+
+test("a read waits while CURO's server wakes, and a write is never sent twice", async () => {
+  let calls = 0;
+  const waking = [];
+  const fetchImpl = async (url, init = {}) => {
+    calls += 1;
+    if (calls === 1) throw new TypeError("fetch failed");
+    if (calls === 2) return new Response("<html>gateway timeout</html>", { status: 504 });
+    return new Response(JSON.stringify([{ id: PID, title: "Test", stage: "PROFILE" }]), { status: 200 });
+  };
+  const page = new App.page.constructor({ fetchImpl, storage: localStorage, wakeStepMs: 1, sleep: async () => {} });
+  page.onWaking = () => waking.push(true);
+  const projects = await page.listProjects();
+  assert.equal(projects.length, 1);
+  assert.equal(calls, 3);
+  assert.equal(waking.length, 2);
+
+  let posts = 0;
+  const down = new App.page.constructor({
+    fetchImpl: async () => { posts += 1; return new Response("bad gateway", { status: 502 }); },
+    storage: localStorage, wakeStepMs: 1, sleep: async () => {},
+  });
+  await assert.rejects(down.startProject("x").then((r) => { if (r.ok === false) throw new Error(r.reason); }));
+  assert.equal(posts, 1);
+});
+
+test("CURO's own 503 refusal is passed on at once, not taken for a waking server", async () => {
+  let calls = 0;
+  const page = new App.page.constructor({
+    fetchImpl: async () => { calls += 1; return new Response(JSON.stringify({ detail: { code: "busy", message: "Try again soon." } }), { status: 503 }); },
+    storage: localStorage, wakeStepMs: 1, sleep: async () => {},
+  });
+  await assert.rejects(page.listProjects(), /Try again soon/);
+  assert.equal(calls, 1);
+});

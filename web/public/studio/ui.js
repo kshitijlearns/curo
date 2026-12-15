@@ -166,7 +166,14 @@ function render(state) {
 
 // ------------------------------------------------------------------ setup
 async function loadProjects() {
-  const projects = await page.listProjects();
+  page.onWaking = () => say("Waking up CURO's server. This can take up to a minute after a quiet spell.");
+  let projects;
+  try {
+    projects = await page.listProjects();
+  } finally {
+    page.onWaking = null;
+  }
+  say("");
   const select = $("#project-select");
   select.replaceChildren(el("option", { value: "" }, projects.length ? "Open a project…" : "No projects yet"),
     ...projects.map((p) => el("option", { value: p.id }, `${p.title} · ${STAGE_LABELS[p.stage] || p.stage}`)));
