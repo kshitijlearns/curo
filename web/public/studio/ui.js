@@ -1,7 +1,7 @@
 // The Creator Studio page's own controls: reading Instagram, projects, approving or
 // sending back each agent's draft, and recording takes. These are the creator's buttons.
 // The assistant (site.js) proposes drafts; only these buttons approve them.
-import { App, KIND_LABELS, STAGE_LABELS, readSessionToken } from "./studio.js";
+import { App, KIND_LABELS, STAGE_LABELS, freshSessionToken } from "./studio.js";
 import { TakeRecorder } from "./recorder.js";
 
 const $ = (sel) => document.querySelector(sel);
@@ -229,7 +229,7 @@ async function toggleRecording() {
 
 export async function init() {
   page.onChange(render);
-  if (!readSessionToken()) {
+  if (!(await freshSessionToken())) {
     $("#signed-out").hidden = false;
     say("Sign in to CURO to use the studio.");
     return;

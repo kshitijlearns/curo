@@ -50,7 +50,7 @@ class FakeApi {
   }
 }
 
-const { App, readSessionToken } = await import("../public/studio/studio.js");
+const { App, readSessionToken, freshSessionToken } = await import("../public/studio/studio.js");
 const { registerActions, definitions } = await import("../public/studio/site-actions.js");
 const { AssistantMount } = await import("../public/studio/site.js");
 const { encodeWav, readFace, summariseFrames } = await import("../public/studio/recorder.js");
@@ -227,6 +227,34 @@ test("the page reads the CURO sign-in the app keeps, local or Supabase", () => {
   assert.equal(readSessionToken(s), "sb");
   s.setItem("curo.session", JSON.stringify({ token: "old", expires: Date.now() - 1 }));
   assert.equal(readSessionToken(s), "sb");
+});
+
+test("an expired Supabase sign-in is renewed with its refresh token and saved back", async () => {
+  const s = new MemoryStorage();
+  const old = { access_token: "old", refresh_token: "r1", expires_at: Date.now() / 1000 - 5, user: { id: "u" } };
+  s.setItem("sb-abc-auth-token", JSON.stringify(old));
+  const calls = [];
+  const fetchFn = async (url, init) => {
+    calls.push({ url: String(url), init });
+    if (String(url).endsWith("auth-config.json")) {
+      return new Response(JSON.stringify({ supabaseUrl: "https://abc.supabase.co/", anonKey: "pub" }));
+    }
+    return new Response(JSON.stringify({ access_token: "new", refresh_token: "r2", expires_in: 3600 }));
+  };
+  assert.equal(await freshSessionToken(s, fetchFn), "new");
+  const call = calls[1];
+  assert.equal(call.url, "https://abc.supabase.co/auth/v1/token?grant_type=refresh_token");
+  assert.equal(call.init.headers.apikey, "pub");
+  assert.deepEqual(JSON.parse(call.init.body), { refresh_token: "r1" });
+  const saved = JSON.parse(s.getItem("sb-abc-auth-token"));
+  assert.equal(saved.refresh_token, "r2");
+  assert.equal(saved.user.id, "u");
+  assert.equal(readSessionToken(s), "new");
+  // A refused renewal leaves the visitor signed out.
+  s.setItem("sb-abc-auth-token", JSON.stringify(old));
+  assert.equal(await freshSessionToken(s, async (url) => String(url).endsWith(".json")
+    ? new Response(JSON.stringify({ supabaseUrl: "https://abc.supabase.co", anonKey: "pub" }))
+    : new Response("{}", { status: 400 })), null);
 });
 
 test("takes are encoded as 16-bit PCM WAV and face readings become plain numbers", async () => {

@@ -56,6 +56,58 @@ export function readSessionToken(storage = globalThis.localStorage) {
   return null;
 }
 
+/**
+ * A sign-in token, renewed when the one in this browser has run out. Supabase access tokens
+ * last an hour and the main app renews them only while it is open, so the studio renews the
+ * stored session itself with Supabase's refresh-token grant and writes it back where
+ * supabase-js keeps it. The URL and public key come from auth-config.json, which
+ * scripts/build-studio.mjs writes from the site's public Supabase settings.
+ */
+let renewing = null;
+export async function freshSessionToken(storage = globalThis.localStorage, fetchFn = globalThis.fetch) {
+  const token = readSessionToken(storage);
+  if (token || !storage) return token;
+  if (!renewing) {
+    renewing = renewSession(storage, fetchFn).finally(() => { renewing = null; });
+  }
+  return renewing;
+}
+
+async function renewSession(storage, fetchFn) {
+  let key = null;
+  let session = null;
+  for (let i = 0; i < storage.length; i += 1) {
+    const k = storage.key(i);
+    if (!k || !k.startsWith("sb-") || !k.endsWith("-auth-token")) continue;
+    try {
+      const s = JSON.parse(storage.getItem(k));
+      if (s?.refresh_token) { key = k; session = s; break; }
+    } catch {
+      // ignore
+    }
+  }
+  if (!session) return null;
+  try {
+    const cfgRes = await fetchFn(new URL("./auth-config.json", import.meta.url));
+    if (!cfgRes.ok) return null;
+    const cfg = await cfgRes.json();
+    if (!cfg?.supabaseUrl || !cfg?.anonKey) return null;
+    const res = await fetchFn(`${cfg.supabaseUrl.replace(/\/$/, "")}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { apikey: cfg.anonKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: session.refresh_token }),
+    });
+    if (!res.ok) return null;
+    const next = await res.json();
+    if (!next?.access_token) return null;
+    if (!next.expires_at && next.expires_in) next.expires_at = Math.floor(Date.now() / 1000) + next.expires_in;
+    storage.setItem(key, JSON.stringify({ ...session, ...next }));
+    return next.access_token;
+  } catch {
+    return null;
+  }
+}
+
 /** An API refusal, with the server's code and message. */
 export class StudioError extends Error {
   constructor(status, code, message) {
@@ -90,7 +142,7 @@ export class StudioPage {
   }
 
   async _call(method, path, body, { form = false } = {}) {
-    const token = readSessionToken(this.storage);
+    const token = await freshSessionToken(this.storage, this.fetch);
     if (!token) throw new StudioError(401, "signed_out", "Sign in to CURO first, then reload this page.");
     const headers = { Authorization: `Bearer ${token}` };
     let payload;
@@ -137,7 +189,7 @@ export class StudioPage {
   }
 
   async jobStatus(jobId) {
-    const token = readSessionToken(this.storage);
+    const token = await freshSessionToken(this.storage, this.fetch);
     const res = await this.fetch(`/api/v1/jobs/${jobId}`, { headers: { Authorization: `Bearer ${token}` } });
     return res.ok ? res.json() : null;
   }

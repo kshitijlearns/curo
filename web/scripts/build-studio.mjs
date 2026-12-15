@@ -31,6 +31,13 @@ export function siteOrigin(env = process.env) {
   return url.origin;
 }
 
+export function authConfig(env = process.env) {
+  return {
+    supabaseUrl: env.NEXT_PUBLIC_SUPABASE_URL || "",
+    anonKey: env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "",
+  };
+}
+
 async function main() {
   const origin = siteOrigin();
   for (const name of ["agent-manifest.json", "creator_studio.hocon"]) {
@@ -40,6 +47,9 @@ async function main() {
       : "";
     await writeFile(path.join(OUT, name), header + src.replaceAll("__SITE_ORIGIN__", origin));
   }
+  // The studio renews an expired sign-in itself, with the same public Supabase URL and key
+  // the main app ships in its bundle. Empty values turn renewal off (local stub sign-in).
+  await writeFile(path.join(OUT, "auth-config.json"), JSON.stringify(authConfig(), null, 2) + "\n");
   const args = [
     path.join(WEB, "vendor", "agentify-website", "scripts", "build_network.mjs"),
     path.join(OUT, "creator_studio.hocon"),

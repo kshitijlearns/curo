@@ -44,5 +44,6 @@ Thumbs.db
 /web/public/studio/creator_studio.hocon
 /web/public/studio/creator_studio.network.json
 /web/public/studio/agent-mcp.json
+/web/public/studio/auth-config.json
 /web/public/studio/.well-known/
 /web/public/studio/bridge/
