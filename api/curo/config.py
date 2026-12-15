@@ -219,6 +219,10 @@ class Settings(BaseSettings):
     llm_proxy_fallback_model: str = "gemini-2.5-flash"
     # Send every request upstream as this model, whatever the page asked for. "" = as asked.
     llm_proxy_upstream_model: str = ""
+    # Seconds to wait for the first model before trying the fallback, and for both together.
+    # The web host cuts a proxied request at about two minutes, so the total stays under it.
+    llm_proxy_wait_s: float = 70
+    llm_proxy_total_wait_s: float = 110
     llm_proxy_max_body_kb: int = 256
     llm_proxy_daily_requests: int = 900  # all visitors together (stays inside the free quota)
     llm_proxy_visitor_hourly: int = 120  # one visitor (by IP)

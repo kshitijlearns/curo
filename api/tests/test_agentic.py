@@ -675,6 +675,7 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
         get_redis().delete(key)
     asked = []
     blocks = {"gemini-3.8-flash"}
+    busy = set()
     refused_sse = (
         b'data: {"choices":[{"delta":{},"finish_reason":"content_filter: PROHIBITED_CONTENT"}]}'
         b"\n\ndata: [DONE]\n\n"
@@ -684,6 +685,8 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
     def upstream(request: httpx.Request) -> httpx.Response:  # FAKE Gemini
         model = json.loads(request.content)["model"]
         asked.append(model)
+        if model in busy:
+            return httpx.Response(503, json={"error": {"message": "overloaded"}})
         content = refused_sse if model in blocks else answer_sse
         return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=content)
 
@@ -706,5 +709,16 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
         r = c.post("/v1/llm/chat/completions", json=body)  # not streamed: one JSON answer
         msg = r.json()["choices"][0]["message"]
         assert msg["role"] == "assistant" and "safety filter" in msg["content"]
+
+        # A busy model gets the same one retry on the other model.
+        blocks.clear()
+        busy.add("gemini-3.8-flash")
+        asked.clear()
+        r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
+        assert r.status_code == 200 and b'"ok"' in r.content
+        assert asked == ["gemini-3.8-flash", "gemini-2.5-flash"]
+        busy.add("gemini-2.5-flash")
+        r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
+        assert r.status_code == 502 and "503" in r.text
     finally:
         get_settings.cache_clear()

@@ -243,20 +243,19 @@ async def chat_completions(request: Request) -> Response:
     url = f"{s.llm_proxy_upstream.rstrip('/')}/chat/completions"
     client = httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10))
     started = time.monotonic()
-    upstream, head, rest, tally = await _ask(client, url, out, headers)
+    upstream, head, rest, tally = await _ask(client, url, out, headers, s.llm_proxy_wait_s)
     fallback = s.llm_proxy_fallback_model
-    if upstream is not None and tally.blocked() and fallback and fallback != out["model"]:
-        # Google refused the prompt before answering. One retry on the other model, which
-        # often lets an ordinary request through (a handle with "little" in it, say).
-        log.warning(
-            "llm proxy: %s blocked the prompt (%s); retrying on %s",
-            out["model"],
-            tally.finish,
-            fallback,
-        )
-        await upstream.aclose()
+    why = _why_retry(upstream, tally)
+    if why and fallback and fallback != out["model"]:
+        # Google refused the prompt before answering (a handle with "little" in it, say), or
+        # the model was busy or out of free quota. One retry on the other model, which has
+        # its own free quota and filter verdicts.
+        log.warning("llm proxy: %s %s; retrying on %s", out["model"], why, fallback)
+        if upstream is not None:
+            await upstream.aclose()
         out["model"] = fallback
-        upstream, head, rest, tally = await _ask(client, url, out, headers)
+        left = s.llm_proxy_total_wait_s - (time.monotonic() - started)
+        upstream, head, rest, tally = await _ask(client, url, out, headers, max(left, 15))
     if upstream is None:
         await client.aclose()
         return _refuse(request, 502, "CURO's AI provider didn't answer. Try again in a moment.")
@@ -311,6 +310,19 @@ async def chat_completions(request: Request) -> Response:
     return _cors(request, response)
 
 
+RETRY_STATUSES = {429, 500, 502, 503, 504}
+
+
+def _why_retry(upstream: httpx.Response | None, tally: _Tally) -> str | None:
+    if upstream is None:
+        return "didn't answer"
+    if upstream.status_code in RETRY_STATUSES:
+        return f"answered {upstream.status_code}"
+    if tally.blocked():
+        return f"blocked the prompt ({tally.finish})"
+    return None
+
+
 BLOCKED_TEXT = (
     "Google's safety filter stopped this message before I could answer, so nothing was saved. "
     'This can happen with ordinary words, such as a handle with "little" in it. Try asking '
@@ -345,7 +357,7 @@ def _said(model: str | None, text: str, stream: bool) -> bytes:
     return f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
 
 
-async def _ask(client: httpx.AsyncClient, url: str, out: dict, headers: dict):
+async def _ask(client: httpx.AsyncClient, url: str, out: dict, headers: dict, wait: float):
     """Open the upstream answer and read it until it shows text, a tool call or how it ended,
     so a refused prompt can be caught before anything reaches the page. Returns the open
     response (None if the provider didn't answer), the bytes read so far, the reader to go on
@@ -353,12 +365,17 @@ async def _ask(client: httpx.AsyncClient, url: str, out: dict, headers: dict):
     tally = _Tally()
     try:
         upstream = await client.send(
-            client.build_request("POST", url, json=out, headers=headers), stream=True
+            client.build_request(
+                "POST", url, json=out, headers=headers, timeout=httpx.Timeout(wait, connect=10)
+            ),
+            stream=True,
         )
-    except httpx.HTTPError:
+    except httpx.HTTPError as exc:
+        log.warning("llm proxy: %s: %s", out.get("model"), type(exc).__name__)
         return None, b"", _nothing(), tally
     if upstream.status_code >= 400:
         await upstream.aread()
+        log.warning("llm proxy: %s answered %s", out.get("model"), upstream.status_code)
         return upstream, b"", _nothing(), tally
     head = b""
     if not out.get("stream"):
