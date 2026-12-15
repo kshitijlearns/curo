@@ -41,12 +41,16 @@ export function validateData(schema, value, path = "arguments") {
       validateData(schema.properties[key], v, `${path}.${key}`);
     }
   } else if (schema.type === "array") {
-    if (!Array.isArray(value) || value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? 1000)) fail();
+    if (!Array.isArray(value)) throw new Error(`Invalid ${path}: must be a list.`);
+    if (value.length < (schema.minItems ?? 0) || value.length > (schema.maxItems ?? 1000)) throw new Error(`Invalid ${path}: needs ${schema.minItems ?? 0} to ${schema.maxItems ?? 1000} items (got ${value.length}).`);
     value.forEach((v, i) => validateData(schema.items, v, `${path}[${i}]`));
   } else if (schema.type === "integer" || schema.type === "number") {
     if (typeof value !== "number" || !Number.isFinite(value) || (schema.type === "integer" && !Number.isInteger(value)) || value < (schema.minimum ?? -Infinity) || value > (schema.maximum ?? Infinity)) fail();
   } else if (schema.type === "string") {
-    if (typeof value !== "string" || value.length < (schema.minLength ?? 0) || value.length > (schema.maxLength ?? 65536)) fail();
+    if (typeof value !== "string") throw new Error(`Invalid ${path}: must be a string.`);
+    // Say which limit, so the model can fix its own call.
+    if (value.length < (schema.minLength ?? 0)) throw new Error(`Invalid ${path}: at least ${schema.minLength} characters.`);
+    if (value.length > (schema.maxLength ?? 65536)) throw new Error(`Invalid ${path}: at most ${schema.maxLength} characters (got ${value.length}). Shorten it.`);
     if (schema.format === "email" && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) fail();
     if (schema.format === "date" && (!/^\d{4}-\d{2}-\d{2}$/.test(value) || !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 10) !== value)) fail();
   } else if (typeof value !== "boolean") fail();
