@@ -70,3 +70,27 @@ def test_production_with_supabase_signing_keys_needs_no_jwt_secret(monkeypatch):
         Settings(
             _env_file=None, app_env="production", auth_provider="local", supabase_jwt_secret=""
         )
+
+
+def test_a_token_issued_a_few_seconds_ahead_of_our_clock_still_verifies(monkeypatch):
+    # Supabase's clock can run slightly ahead of ours; PyJWT rejects a future iat by default.
+    key = ec.generate_private_key(ec.SECP256R1())
+    monkeypatch.setattr(
+        auth,
+        "_jwks",
+        lambda: SimpleNamespace(
+            get_signing_key_from_jwt=lambda t: SimpleNamespace(key=key.public_key())
+        ),
+    )
+    uid = uuid4()
+    claims = _claims(uid) | {"iat": int((datetime.now(UTC) + timedelta(seconds=5)).timestamp())}
+    token = jwt.encode(claims, key, algorithm="ES256", headers={"kid": "k1"})
+    assert auth.verify_token(token).id == uid
+
+
+def test_a_rejected_token_logs_why_without_the_token(monkeypatch, caplog):
+    token = jwt.encode(_claims(uuid4()), "not-the-secret" * 4, algorithm="HS256")
+    with caplog.at_level("WARNING", logger="curo.auth"), pytest.raises(HTTPException):
+        auth.verify_token(token)
+    assert "alg=HS256" in caplog.text
+    assert token not in caplog.text

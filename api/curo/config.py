@@ -13,7 +13,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import PrivateAttr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -110,6 +110,7 @@ class Settings(BaseSettings):
     supabase_url: str = ""
     supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
+    _jwt_secret_from_env: bool = PrivateAttr(default=False)
     database_url: str = "postgresql://postgres:postgres@localhost:5432/curo"
     storage_bucket_videos: str = "reel-videos"
     storage_bucket_thumbs: str = "reel-thumbs"
@@ -228,6 +229,7 @@ class Settings(BaseSettings):
     def _check(self) -> Settings:
         if self.embedding_dim != 768:
             raise ValueError("EMBEDDING_DIM must be 768: the pgvector column is fixed at 768")
+        self._jwt_secret_from_env = bool(self.supabase_jwt_secret)
         if not self.supabase_jwt_secret:
             if self.app_env in ("staging", "production"):
                 if self.provider("auth") != "supabase" or not self.supabase_url:
@@ -241,6 +243,11 @@ class Settings(BaseSettings):
         if self.app_env == "production" and self.supabase_jwt_secret == DEV_JWT_SECRET:
             raise ValueError("Refusing to run production with the development JWT secret")
         return self
+
+    @property
+    def supabase_jwt_secret_configured(self) -> bool:
+        """False when the JWT secret is a generated stand-in, not one set in the environment."""
+        return self._jwt_secret_from_env
 
     def provider(self, name: ProviderName) -> str:
         """Resolve which implementation a provider uses."""

@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import re
 import secrets
 from dataclasses import dataclass
@@ -34,6 +35,10 @@ TOKEN_TTL = timedelta(days=30)
 OTP_TTL = timedelta(minutes=10)
 OTP_MAX_ATTEMPTS = 5
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+# Supabase's clock and ours can differ by a few seconds; PyJWT rejects a token whose
+# iat is even a second in the future, so allow a small skew.
+CLOCK_SKEW = timedelta(seconds=60)
+log = logging.getLogger("curo.auth")
 
 
 @dataclass(frozen=True)
@@ -80,8 +85,12 @@ def _decode(token: str) -> dict:
     alg = jwt.get_unverified_header(token).get("alg")
     if alg in _ASYMMETRIC:
         key = _jwks().get_signing_key_from_jwt(token).key
-        return jwt.decode(token, key, algorithms=list(_ASYMMETRIC), audience="authenticated")
-    return jwt.decode(token, _secret(), algorithms=["HS256"], audience="authenticated")
+        return jwt.decode(
+            token, key, algorithms=list(_ASYMMETRIC), audience="authenticated", leeway=CLOCK_SKEW
+        )
+    return jwt.decode(
+        token, _secret(), algorithms=["HS256"], audience="authenticated", leeway=CLOCK_SKEW
+    )
 
 
 def verify_token(token: str) -> User:
@@ -89,6 +98,15 @@ def verify_token(token: str) -> User:
         claims = _decode(token)
         return User(UUID(claims["sub"]), claims.get("email"), bool(claims.get("is_anonymous")))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
+        # Say why (never the token itself), so a misconfigured deploy is easy to diagnose.
+        try:
+            alg = jwt.get_unverified_header(token).get("alg")
+        except jwt.PyJWTError:
+            alg = "unreadable"
+        hint = ""
+        if alg == "HS256" and not get_settings().supabase_jwt_secret_configured:
+            hint = " (HS256 token but SUPABASE_JWT_SECRET is not set)"
+        log.warning("rejected session token: alg=%s %s%s", alg, type(exc).__name__, hint)
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired session") from exc
 
 
