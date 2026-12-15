@@ -1,0 +1,100 @@
+{
+  "brand": "CURO Creator Studio",
+  "networks": [
+    {
+      "name": "creator_studio",
+      "front_man": "curo_studio",
+      "hocon": "./creator_studio.network.json",
+      "description": "CURO's creator studio: eight agents profile your public Instagram, find trends, rank opportunities, write and storyboard a reel, coach your recorded take and check it is ready, with you approving every step.",
+      "tags": [
+        "agentified-website",
+        "creator-tools",
+        "instagram",
+        "multi-agent"
+      ],
+      "sample_queries": [
+        "Build my creator profile from my Instagram",
+        "Find what's trending for my niche this month and rank the best opportunities",
+        "Write a 30 second script for the opportunity I picked",
+        "Review my latest take and tell me what to fix",
+        "Will this reel go viral?"
+      ]
+    }
+  ],
+  "llm_router": {
+    "base_url": "__SITE_ORIGIN__/api/v1/llm",
+    "publisher_funded": true,
+    "mock": false,
+    "byok_router": "https://api.otari.ai/api/v1"
+  },
+  "allowed_peers": [
+    "__SITE_ORIGIN__"
+  ],
+  "peer_policy": {
+    "mode": "closed",
+    "deny_origins": [],
+    "note": "Only CURO's own site, model proxy and MCP tools. No partner sites yet."
+  },
+  "agent_mcp": {
+    "protocol": "nsdeploy-agent-mcp/v1",
+    "network": "creator_studio",
+    "front_man": "curo_studio",
+    "available": false,
+    "reason": "The studio network runs in the visitor's browser. CURO's MCP server at /api/mcp offers its scoring and timing tools, not the network itself."
+  },
+  "theme": {
+    "primary": "#151c30"
+  },
+  "linking": {
+    "protocol": "nsdeploy-link/v1",
+    "exports": [
+      {
+        "network": "creator_studio",
+        "front_man": "curo_studio",
+        "aliases": [
+          "creator_studio",
+          "curo_studio"
+        ],
+        "url": "creator_studio"
+      }
+    ],
+    "imports": [],
+    "link_updates": {
+      "mode": "browser-local"
+    }
+  },
+  "deployment": {
+    "mode": "static",
+    "self_contained_runtime": true,
+    "browser_mock": false,
+    "direct_byok": true,
+    "direct_mcp_requires_cors": true,
+    "public_mcp_facade": false
+  },
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": [
+      "get_studio_state",
+      "start_project",
+      "read_profile_data",
+      "search_trends",
+      "instagram_hashtag",
+      "research_claims",
+      "script_timing",
+      "scene_image",
+      "take_measurements",
+      "validation_checks",
+      "request_revision",
+      "submit_creator_profile",
+      "submit_trend_report",
+      "submit_opportunity_set",
+      "submit_idea",
+      "submit_script",
+      "submit_storyboard",
+      "submit_take_review",
+      "submit_validation_report"
+    ]
+  }
+}

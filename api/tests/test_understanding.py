@@ -14,6 +14,7 @@ from curo.providers.embedding.gemini import GeminiEmbeddingProvider
 from curo.providers.embedding.mock import MockEmbeddingProvider
 from curo.providers.llm.claude import ClaudeProvider
 from curo.providers.llm.mock import MockLLMProvider, label_comment
+from curo.providers.storage.base import StorageError
 from curo.providers.storage.local import LocalStorage
 from curo.providers.storage.supabase import SupabaseStorage
 from curo.providers.video.gemini import GeminiVideoProvider
@@ -77,8 +78,8 @@ def test_real_providers_are_stubs_until_keys_arrive(tmp_path):
         GeminiVideoProvider("", "", storage).understand(T1Input(bucket="b", path="p"))
     with pytest.raises(NotImplementedError, match="EMBEDDING_PROVIDER=mock"):
         GeminiEmbeddingProvider("", "").embed(["x"])
-    with pytest.raises(NotImplementedError, match="STORAGE_PROVIDER=local"):
-        SupabaseStorage("", "").get("b", "p")
+    with pytest.raises(StorageError, match="SUPABASE_URL"):
+        SupabaseStorage("", "")
 
 
 def test_local_storage_round_trip_and_no_escaping_the_bucket(tmp_path):

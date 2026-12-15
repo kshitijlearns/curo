@@ -81,3 +81,10 @@ def health(response: Response) -> HealthOut:
         clock=clock.describe() if redis.ok else {"now": clock.now().isoformat()},
         checks=checks,
     )
+
+
+@router.get("/health/live")
+def live() -> dict[str, str]:
+    """Liveness only: touches no database or Redis, so a host's frequent pings cost nothing
+    against a free Redis plan's command allowance. Use /health for the real check."""
+    return {"status": "ok"}

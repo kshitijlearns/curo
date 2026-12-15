@@ -38,3 +38,11 @@ Thumbs.db
 .vscode/
 .idea/
 .next-demo/
+
+# Creator Studio files that web/scripts/build-studio.mjs writes for the site's origin
+/web/public/studio/agent-manifest.json
+/web/public/studio/creator_studio.hocon
+/web/public/studio/creator_studio.network.json
+/web/public/studio/agent-mcp.json
+/web/public/studio/.well-known/
+/web/public/studio/bridge/

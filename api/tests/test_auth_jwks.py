@@ -1,0 +1,54 @@
+"""Supabase projects on asymmetric signing keys: ES256 tokens are checked against the JWKS."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
+from uuid import uuid4
+
+import jwt
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import HTTPException
+
+from curo import auth
+
+
+def _claims(uid):
+    now = datetime.now(UTC)
+    return {
+        "sub": str(uid),
+        "aud": "authenticated",
+        "exp": int((now + timedelta(hours=1)).timestamp()),
+    }
+
+
+def test_es256_tokens_verify_against_the_project_keys_and_forgeries_fail(monkeypatch):
+    good = ec.generate_private_key(ec.SECP256R1())
+    other = ec.generate_private_key(ec.SECP256R1())
+    keys = {"k1": good.public_key()}
+    monkeypatch.setattr(
+        auth,
+        "_jwks",
+        lambda: SimpleNamespace(
+            get_signing_key_from_jwt=lambda t: SimpleNamespace(
+                key=keys[jwt.get_unverified_header(t)["kid"]]
+            )
+        ),
+    )
+    uid = uuid4()
+    token = jwt.encode(_claims(uid), good, algorithm="ES256", headers={"kid": "k1"})
+    assert auth.verify_token(token).id == uid
+    forged = jwt.encode(_claims(uid), other, algorithm="ES256", headers={"kid": "k1"})
+    with pytest.raises(HTTPException) as e:
+        auth.verify_token(forged)
+    assert e.value.status_code == 401
+
+
+def test_hs256_still_works_and_unsigned_tokens_are_refused():
+    uid = uuid4()
+    token, _ = auth.issue_token(uid, "a@b.co")
+    assert auth.verify_token(token).id == uid
+    unsigned = jwt.encode(_claims(uid), None, algorithm="none")
+    with pytest.raises(HTTPException):
+        auth.verify_token(unsigned)

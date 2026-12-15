@@ -12,15 +12,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from curo import __version__, providers
+from curo.agentic.errors import WorkflowError
 from curo.config import get_settings
 from curo.db import close_pool
 from curo.routes import (
+    agentic,
     auth,
     chat,
     cron,
     health,
     jobs,
+    llm_proxy,
     matches,
+    mcp,
     me,
     onboarding,
     opportunities,
@@ -57,6 +61,11 @@ def create_app() -> FastAPI:
         app.add_middleware(
             CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
         )
+
+    @app.exception_handler(WorkflowError)
+    async def workflow_error(request: Request, exc: WorkflowError) -> JSONResponse:
+        """A refused agentic step, worded so the agent (or the creator) can act on it."""
+        return JSONResponse(status_code=exc.status, content={"detail": exc.as_dict()})
 
     @app.exception_handler(billing.OutOfCredits)
     async def out_of_credits(request: Request, exc: billing.OutOfCredits) -> JSONResponse:
@@ -96,6 +105,9 @@ def create_app() -> FastAPI:
     if settings.provider("auth") == "local":
         app.include_router(auth.router)
     for module in (
+        agentic,
+        llm_proxy,
+        mcp,
         me,
         onboarding,
         reels,

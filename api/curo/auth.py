@@ -1,8 +1,10 @@
 """Authentication.
 
-The API accepts Supabase-format JWTs (HS256, ``aud=authenticated``, signed with
-SUPABASE_JWT_SECRET) — the same tokens Supabase Auth issues, so nothing changes when real
-Supabase is switched on. With AUTH_PROVIDER=local, a small email one-time-code stub issues
+The API accepts Supabase-format JWTs (``aud=authenticated``): HS256 signed with
+SUPABASE_JWT_SECRET, or — for Supabase projects on the newer asymmetric signing keys — ES256 or
+RS256, checked against the project's public keys at
+``{SUPABASE_URL}/auth/v1/.well-known/jwks.json``. The same tokens Supabase Auth issues, so
+nothing changes when real Supabase is switched on. With AUTH_PROVIDER=local, a small email one-time-code stub issues
 them (``/v1/auth/otp`` → ``/v1/auth/verify``).
 
 v2.1: a first-run visitor gets an **anonymous** session before giving an email
@@ -59,9 +61,32 @@ def issue_token(user_id: UUID, email: str | None, anonymous: bool = False) -> tu
     return jwt.encode(claims, _secret(), algorithm="HS256"), int(TOKEN_TTL.total_seconds())
 
 
+_ASYMMETRIC = ("ES256", "RS256")
+_jwks_client: jwt.PyJWKClient | None = None
+
+
+def _jwks() -> jwt.PyJWKClient:
+    global _jwks_client
+    url = get_settings().supabase_url.rstrip("/")
+    if not url:
+        raise jwt.InvalidTokenError("asymmetric token but no SUPABASE_URL to fetch keys from")
+    jwks_url = f"{url}/auth/v1/.well-known/jwks.json"
+    if _jwks_client is None or _jwks_client.uri != jwks_url:
+        _jwks_client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=600, timeout=10)
+    return _jwks_client
+
+
+def _decode(token: str) -> dict:
+    alg = jwt.get_unverified_header(token).get("alg")
+    if alg in _ASYMMETRIC:
+        key = _jwks().get_signing_key_from_jwt(token).key
+        return jwt.decode(token, key, algorithms=list(_ASYMMETRIC), audience="authenticated")
+    return jwt.decode(token, _secret(), algorithms=["HS256"], audience="authenticated")
+
+
 def verify_token(token: str) -> User:
     try:
-        claims = jwt.decode(token, _secret(), algorithms=["HS256"], audience="authenticated")
+        claims = _decode(token)
         return User(UUID(claims["sub"]), claims.get("email"), bool(claims.get("is_anonymous")))
     except (jwt.PyJWTError, KeyError, ValueError) as exc:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired session") from exc

@@ -128,6 +128,26 @@ class Settings(BaseSettings):
     cron_secret: str = ""  # POST /v1/cron/tick needs "Authorization: Bearer <CRON_SECRET>"
     claude_model_agents: str = "claude-haiku-5-5"
 
+    # --- Agentic Creator Studio (the eight-agent network, Cognizant Agentic Web) ---
+    tavily_api_key: str = ""  # A2 trend search and A4 fact checks (free: 1,000 searches/month)
+    # The site-paid model router (/v1/llm). Default: Gemini's free tier through Google's
+    # OpenAI-compatible endpoint, with GEMINI_API_KEY. Any OpenAI-style router works
+    # (e.g. OpenRouter with LLM_PROXY_API_KEY and an allowlist of its models).
+    llm_proxy_upstream: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    llm_proxy_api_key: str = ""  # empty = GEMINI_API_KEY for Google, else OPENROUTER_API_KEY
+    openrouter_api_key: str = ""
+    llm_proxy_models: str = "gemini-3.8-flash,gemini-2.5-flash"  # comma-separated allowlist
+    llm_proxy_max_tokens: int = 2048  # set by the server on every request
+    llm_proxy_max_body_kb: int = 256
+    llm_proxy_daily_requests: int = 900  # all visitors together (stays inside the free quota)
+    llm_proxy_visitor_hourly: int = 120  # one visitor (by IP)
+    agentic_image_model: str = ""  # A5 scene images: off by default (no free image model)
+    agentic_stt_model: str = ""  # A6 transcripts (empty = GEMINI_VIDEO_MODEL)
+    agentic_apify_daily: int = 15  # Apify runs a day, all creators (free plan: $5 usage/month)
+    agentic_search_daily: int = 30  # Tavily searches a day (free plan: 1,000/month)
+    agentic_public_origin: str = ""  # e.g. https://curo.example.com (CORS for /v1/llm, /mcp)
+    storage_bucket_agentic: str = "agentic-private"  # images and takes; keep it private
+
     # --- Local development ---
     fake_now: datetime | None = None  # time-travel anchor, e.g. 2027-08-23T10:00:00+05:30
     local_storage_dir: str = ".data/storage"

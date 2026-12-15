@@ -126,6 +126,7 @@ def _finish(
 def _load_handlers() -> None:
     """Import the job modules so their @job decorators register."""
     from curo.jobs import (  # noqa: F401
+        agentic,
         cleanup,
         collect,
         comment_labels,

@@ -20,6 +20,7 @@ pytestmark = pytest.mark.db
 # and the vendor webhook (its own secret).
 PUBLIC = {
     ("get", "/health"),
+    ("get", "/health/live"),
     ("post", "/v1/auth/otp"),
     ("post", "/v1/auth/verify"),
     ("post", "/v1/auth/anonymous"),  # a first-run session before any email (v2.1)
@@ -27,6 +28,13 @@ PUBLIC = {
     ("post", "/v1/webhooks/apify"),
     ("post", "/v1/billing/webhook/{provider}"),  # the provider's own signature (D208)
     ("post", "/v1/cron/tick"),  # CRON_SECRET (D200)
+    # The Agentic Web endpoints are public by design (spec §4 default inference, MCP
+    # baseline). They hold no creator data, and the model proxy has its own caps.
+    ("options", "/v1/llm/{path}"),
+    ("get", "/v1/llm/models"),
+    ("post", "/v1/llm/chat/completions"),
+    ("post", "/mcp"),
+    ("options", "/mcp"),
 }
 
 

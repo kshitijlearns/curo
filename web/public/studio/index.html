@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CURO Creator Studio</title>
+  <meta name="description" content="CURO's agentic creator studio: eight agents take you from your public Instagram to a recorded, checked reel, with you approving every step.">
+  <link rel="stylesheet" href="studio.css">
+  <script type="module" src="ui.js"></script>
+  <script type="module" src="site.js"></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/">CURO</a>
+    <span class="tag">Creator Studio</span>
+  </header>
+  <main>
+    <h1>Make your next reel with eight agents</h1>
+    <p class="lead">The agents read your public Instagram, find sourced trends, rank opportunities, write and storyboard a reel, coach your practice take and check it is ready. Each draft waits for you: nothing moves on until you approve it here.</p>
+    <p id="studio-status" role="status"></p>
+
+    <section id="signed-out" hidden>
+      <h2>Sign in first</h2>
+      <p>The studio uses your CURO account. <a href="/login">Sign in to CURO</a>, then come back to this page.</p>
+    </section>
+
+    <div id="studio" hidden>
+      <section class="panel" aria-labelledby="setup-heading">
+        <h2 id="setup-heading">1. Your public Instagram</h2>
+        <p>CURO reads your public profile and latest 30 reels through Apify. It never asks for your Instagram login and can't see private analytics.</p>
+        <form id="collect-form" class="row">
+          <label for="ig-handle">Instagram handle</label>
+          <input id="ig-handle" name="handle" required maxlength="40" placeholder="yourhandle" autocomplete="off">
+          <button type="submit">Read my Instagram</button>
+        </form>
+        <p id="collect-status" role="status" class="muted"></p>
+      </section>
+
+      <section class="panel" aria-labelledby="project-heading">
+        <h2 id="project-heading">2. Your reel project</h2>
+        <div class="row">
+          <label for="project-select">Project</label>
+          <select id="project-select"></select>
+          <button id="refresh" type="button">Refresh</button>
+        </div>
+        <form id="new-project" class="row">
+          <label for="new-title">New project</label>
+          <input id="new-title" maxlength="120" placeholder="e.g. Diwali decor reel">
+          <button type="submit">Start</button>
+        </form>
+        <h3 id="project-title"></h3>
+        <ol id="stages" class="stages"></ol>
+        <p id="project-meta" class="muted"></p>
+        <p id="waiting" role="status"></p>
+        <button id="resume" type="button" hidden>Resume the project</button>
+        <div id="artifacts" class="artifacts"></div>
+      </section>
+
+      <section id="record" class="panel" aria-labelledby="record-heading" hidden>
+        <h2 id="record-heading">3. Record a practice take</h2>
+        <div id="teleprompter" class="teleprompter" aria-label="Your approved script"></div>
+        <label class="check"><input type="checkbox" id="consent-analysis"> Let CURO measure this take (pace, pauses, pitch, volume). The audio is stored privately in your account.</label>
+        <label class="check"><input type="checkbox" id="consent-transcription"> Also transcribe it with Google Gemini to check it against the script. On Google's free tier, Google may use the audio to improve its products.</label>
+        <label class="check"><input type="checkbox" id="use-camera"> Use my camera to check framing, eye line and light. Video stays in this browser; only the numbers are sent.</label>
+        <video id="preview" muted playsinline aria-label="Camera preview"></video>
+        <button id="record-btn" type="button">Record a take</button>
+        <p id="record-status" role="status" class="muted"></p>
+        <ul id="takes"></ul>
+      </section>
+    </div>
+
+    <section id="assistant" class="assistant" aria-labelledby="assistant-heading">
+      <h2 id="assistant-heading">Ask the studio</h2>
+      <p>Ask for the next step, such as "build my creator profile" or "review my latest take". The agents save drafts; you approve them above.</p>
+      <p class="assistant-note">Your messages and your studio data go to the AI provider. By default that is CURO's own proxy to Google Gemini's free tier, where Google may use what you send to improve its products. To use your own provider instead, add a key in the AI model settings below. You confirm anything that cannot be undone before it happens.</p>
+      <p id="assistant-status" role="status">Connecting the assistant… If this message stays, the assistant could not load. You can still use the page directly.</p>
+      <div id="agent-app">
+        <div data-ns-slot="header"></div>
+        <div class="assistant-panels">
+          <div data-ns-slot="chat"></div>
+          <div data-ns-slot="agents"></div>
+        </div>
+        <div data-ns-slot="settings"></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
