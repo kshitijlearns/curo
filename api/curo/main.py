@@ -5,6 +5,8 @@ Run locally:  uvicorn curo.main:app --reload   (from /api)
 
 from __future__ import annotations
 
+import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -48,7 +50,20 @@ async def lifespan(app: FastAPI):
     close_pool()
 
 
+def _app_logging() -> None:
+    """Send CURO's own log lines (curo.*) to stderr at INFO, so the host shows them.
+    Uvicorn sets up only its own loggers; without this, INFO lines from CURO are dropped."""
+    curo_log = logging.getLogger("curo")
+    if curo_log.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    curo_log.addHandler(handler)
+    curo_log.setLevel(os.environ.get("CURO_LOG_LEVEL", "INFO").upper())
+
+
 def create_app() -> FastAPI:
+    _app_logging()
     settings = get_settings()
     app = FastAPI(
         title="CURO API",

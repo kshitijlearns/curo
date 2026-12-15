@@ -11,6 +11,7 @@ Visitors can always switch to their own key (BYOK) in the runtime's settings.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import logging
@@ -103,6 +104,63 @@ def _over_limit(request: Request) -> str | None:
     return None
 
 
+class _Tally:
+    """How one streamed answer ended, for the log: the finish reason, how much text and how
+    many tool calls came back, and the token counts. Never the text itself."""
+
+    def __init__(self) -> None:
+        self.buf = b""
+        self.finish: str | None = None
+        self.chars = 0
+        self.tools = 0
+        self.usage: dict | None = None
+
+    def feed(self, chunk: bytes) -> None:
+        self.buf += chunk
+        while b"\n" in self.buf:
+            line, self.buf = self.buf.split(b"\n", 1)
+            line = line.strip()
+            if not line.startswith(b"data:"):
+                continue
+            payload = line[5:].strip()
+            if not payload or payload == b"[DONE]":
+                continue
+            try:
+                data = json.loads(payload)
+            except ValueError:
+                continue
+            self.take(data)
+
+    def take(self, data: dict) -> None:
+        if isinstance(data.get("usage"), dict):
+            self.usage = data["usage"]
+        for choice in data.get("choices") or []:
+            delta = choice.get("delta") or choice.get("message") or {}
+            self.chars += len(delta.get("content") or "")
+            self.tools += sum(
+                1 for t in delta.get("tool_calls") or [] if (t.get("function") or {}).get("name")
+            )
+            if choice.get("finish_reason"):
+                self.finish = choice["finish_reason"]
+
+    def log(self, model: str | None) -> None:
+        if self.buf.strip().startswith(b"{"):  # not streamed: one JSON body
+            with contextlib.suppress(ValueError):
+                self.take(json.loads(self.buf))
+        u = self.usage or {}
+        level = logging.WARNING if not self.chars and not self.tools else logging.INFO
+        log.log(
+            level,
+            "llm proxy: model=%s finish=%s text_chars=%d tool_calls=%d tokens in=%s out=%s",
+            model,
+            self.finish,
+            self.chars,
+            self.tools,
+            u.get("prompt_tokens"),
+            u.get("completion_tokens"),
+        )
+
+
 @router.options("/{path:path}")
 def preflight(request: Request, path: str) -> Response:
     return _cors(request, Response(status_code=204))
@@ -146,9 +204,16 @@ async def chat_completions(request: Request) -> Response:
         "stop",
         "response_format",
         "parallel_tool_calls",
+        "reasoning_effort",
     }
     out = {k: v for k, v in body.items() if k in allowed}
     out["max_tokens"] = s.llm_proxy_max_tokens
+    google = "googleapis.com" in s.llm_proxy_upstream
+    if google and s.llm_proxy_reasoning_effort and "reasoning_effort" not in out:
+        # Thinking shares the output cap: keep it short so the answer fits.
+        out["reasoning_effort"] = s.llm_proxy_reasoning_effort
+    if out.get("stream"):
+        out["stream_options"] = {"include_usage": True}
     headers = {
         "Authorization": f"Bearer {key}",
         "Content-Type": "application/json",
@@ -180,13 +245,18 @@ async def chat_completions(request: Request) -> Response:
             request, 502, f"CURO's AI provider refused the request ({upstream.status_code})."
         )
 
+    model = out.get("model")
+
     async def relay():
+        tally = _Tally()
         try:
             async for chunk in upstream.aiter_bytes():  # decoded: we set our own headers
+                tally.feed(chunk)
                 yield chunk
         finally:
             await upstream.aclose()
             await client.aclose()
+            tally.log(model)
 
     response = StreamingResponse(
         relay(),

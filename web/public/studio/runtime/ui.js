@@ -1773,7 +1773,11 @@ function renderNodes(el, net, activeAgents, activeOrigins = new Set()) {
   const tools = net.config.tools || [];
   const specByName = new Map(tools.filter((a) => a && a.name).map((a) => [a.name, a]));
   const isAgent = (n) => { const s = specByName.get(n); return !!(s && s.instructions && !s.class && !s.toolbox); };
-  const hostOfRef = (ref) => { try { return new URL(ref).host; } catch { return String(ref); } };
+  // A tool ref is a URL string, or an MCP entry like {url, tools: [...]}: show its host.
+  const hostOfRef = (ref) => {
+    const raw = ref && typeof ref === "object" ? ref.url : ref;
+    try { return new URL(raw).host; } catch { return String(raw ?? ""); }
+  };
   const front = net.findFrontMan();
   const rendered = new Set();
 

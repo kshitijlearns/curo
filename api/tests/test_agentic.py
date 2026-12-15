@@ -523,8 +523,12 @@ def test_mcp_server_lists_and_runs_its_tools(db):
     )
 
 
-def test_the_model_proxy_refuses_in_plain_text_and_streams_when_allowed(db, monkeypatch):
+def test_the_model_proxy_refuses_in_plain_text_and_streams_when_allowed(db, monkeypatch, caplog):
+    import logging
+
     import httpx
+
+    caplog.set_level(logging.INFO, logger="curo.routes.llm_proxy")
 
     from curo.config import get_settings
     from curo.routes import llm_proxy
@@ -552,7 +556,9 @@ def test_the_model_proxy_refuses_in_plain_text_and_streams_when_allowed(db, monk
         return httpx.Response(
             200,
             headers={"content-type": "text/event-stream"},
-            content=b'data: {"choices":[{"delta":{"content":"hello"}}]}\n\ndata: [DONE]\n\n',
+            content=b'data: {"choices":[{"delta":{"content":"hello"}}]}\n\n'
+            b'data: {"choices":[{"delta":{},"finish_reason":"stop"}],'
+            b'"usage":{"prompt_tokens":5,"completion_tokens":1}}\n\ndata: [DONE]\n\n',
         )
 
     real = httpx.AsyncClient
@@ -565,7 +571,12 @@ def test_the_model_proxy_refuses_in_plain_text_and_streams_when_allowed(db, monk
     )
     r = c.post("/v1/llm/chat/completions", json={**body, "max_tokens": 99999})
     assert r.status_code == 200 and b"hello" in r.content
-    assert seen["auth"] == "Bearer test-key" and seen["body"]["max_tokens"] == 2048
+    assert seen["auth"] == "Bearer test-key" and seen["body"]["max_tokens"] == 8192
+    # Thinking shares Gemini's output cap, so the proxy keeps it low and asks for usage.
+    assert seen["body"]["reasoning_effort"] == "low"
+    assert seen["body"]["stream_options"] == {"include_usage": True}
+    assert "hello" not in caplog.text  # the log says how the answer ended, never what it said
+    assert "finish=stop text_chars=5 tool_calls=0 tokens in=5 out=1" in caplog.text
     r = c.post("/v1/llm/chat/completions", json=body)
     assert r.status_code == 429 and "limit" in r.text
     pre = c.options(
@@ -632,3 +643,18 @@ def test_the_studio_page_has_the_current_payload_schemas():
     assert page.read_text() == action_schemas.render(), (
         "Regenerate: python -m curo.agentic.action_schemas > ../web/public/studio/schemas.js"
     )
+
+
+def test_the_model_proxy_warns_when_an_answer_comes_back_empty(caplog):
+    import logging
+
+    from curo.routes.llm_proxy import _Tally
+
+    caplog.set_level(logging.INFO, logger="curo.routes.llm_proxy")
+    tally = _Tally()
+    tally.feed(b'data: {"choices":[{"delta":{},"finish_reason":"len')
+    tally.feed(b'gth"}],"usage":{"prompt_tokens":900,"completion_tokens":0}}\n\ndata: [DONE]\n\n')
+    tally.log("gemini-3.8-flash")
+    rec = caplog.records[-1]
+    assert rec.levelno == logging.WARNING
+    assert "finish=length text_chars=0 tool_calls=0 tokens in=900 out=0" in rec.getMessage()

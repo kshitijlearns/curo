@@ -210,7 +210,10 @@ class Settings(BaseSettings):
     llm_proxy_api_key: str = ""  # empty = GEMINI_API_KEY for Google, else OPENROUTER_API_KEY
     openrouter_api_key: str = ""
     llm_proxy_models: str = "gemini-3.8-flash,gemini-2.5-flash"  # comma-separated allowlist
-    llm_proxy_max_tokens: int = 2048  # set by the server on every request
+    # Set by the server on every request. Gemini counts its thinking inside this cap, so a
+    # small cap can end a turn with nothing to show (finish_reason "length").
+    llm_proxy_max_tokens: int = 8192
+    llm_proxy_reasoning_effort: str = "low"  # Google upstream only; "" leaves the default
     llm_proxy_max_body_kb: int = 256
     llm_proxy_daily_requests: int = 900  # all visitors together (stays inside the free quota)
     llm_proxy_visitor_hourly: int = 120  # one visitor (by IP)
