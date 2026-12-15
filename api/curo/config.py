@@ -19,6 +19,21 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def tidy_supabase_url(url: str) -> str:
+    """Accept the project URL as people paste it: without https://, in quotes, or with a
+    trailing /rest/v1 or slash copied from the dashboard."""
+    url = url.strip().strip("'\"").strip()
+    if not url:
+        return url
+    if "://" not in url:
+        url = "https://" + url
+    url = url.rstrip("/")
+    for suffix in ("/rest/v1", "/auth/v1", "/storage/v1"):
+        if url.endswith(suffix):
+            url = url[: -len(suffix)]
+    return url
+
+
 def tidy_redis_url(url: str) -> str:
     """Accept the forms Upstash shows for its Redis address.
 
@@ -219,6 +234,11 @@ class Settings(BaseSettings):
     @classmethod
     def _tidy_redis_url(cls, v):
         return tidy_redis_url(v) if isinstance(v, str) else v
+
+    @field_validator("supabase_url", mode="before")
+    @classmethod
+    def _tidy_supabase_url(cls, v):
+        return tidy_supabase_url(v) if isinstance(v, str) else v
 
     @field_validator("database_url", mode="before")
     @classmethod

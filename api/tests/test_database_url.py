@@ -53,3 +53,13 @@ def test_a_bad_redis_url_does_not_break_the_clock(monkeypatch):
         assert clock._redis() is None
     finally:
         redis_client.set_redis(None)
+
+
+def test_supabase_url_without_a_scheme_or_with_a_path_is_tidied():
+    from curo.config import tidy_supabase_url
+
+    assert tidy_supabase_url("abc.supabase.co") == "https://abc.supabase.co"
+    assert tidy_supabase_url(' "https://abc.supabase.co/rest/v1/" ') == "https://abc.supabase.co"
+    assert tidy_supabase_url("https://abc.supabase.co") == "https://abc.supabase.co"
+    assert tidy_supabase_url("http://localhost:54321") == "http://localhost:54321"
+    assert tidy_supabase_url("") == ""
