@@ -21,7 +21,7 @@
 
     # Gemini's free tier through CURO's own model proxy (agent-manifest.json llm_router).
     "llm_config": {
-        "model_name": "gemini-3.8-flash"
+        "model_name": "gemini-3.5-flash-lite"
     },
 
     "max_steps": 12,

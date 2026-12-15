@@ -674,7 +674,7 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
     for key in get_redis().scan_iter("llm:*"):
         get_redis().delete(key)
     asked = []
-    blocks = {"gemini-3.8-flash"}
+    blocks = {"gemini-3.5-flash-lite"}
     busy = set()
     refused_sse = (
         b'data: {"choices":[{"delta":{},"finish_reason":"content_filter: PROHIBITED_CONTENT"}]}'
@@ -694,30 +694,30 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
     monkeypatch.setattr(
         llm_proxy.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(upstream))
     )
-    body = {"model": "gemini-3.8-flash", "messages": [{"role": "user", "content": "x"}]}
+    body = {"model": "gemini-3.5-flash-lite", "messages": [{"role": "user", "content": "x"}]}
     try:
         c = TestClient(create_app())
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b'"ok"' in r.content
-        assert asked == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+        assert asked == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
-        blocks.add("gemini-3.5-flash-lite")
+        blocks.add("gemini-3.8-flash")
         asked.clear()
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b"safety filter" in r.content and b"[DONE]" in r.content
-        assert asked == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+        assert asked == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
         r = c.post("/v1/llm/chat/completions", json=body)  # not streamed: one JSON answer
         msg = r.json()["choices"][0]["message"]
         assert msg["role"] == "assistant" and "safety filter" in msg["content"]
 
         # A busy model gets the same one retry on the other model.
         blocks.clear()
-        busy.add("gemini-3.8-flash")
+        busy.add("gemini-3.5-flash-lite")
         asked.clear()
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b'"ok"' in r.content
-        assert asked == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
-        busy.add("gemini-3.5-flash-lite")
+        assert asked == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+        busy.add("gemini-3.8-flash")
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 502 and "503" in r.text
     finally:

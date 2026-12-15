@@ -59,7 +59,7 @@ Public artifacts served by the web app (CORS `*`): `/studio/agent-manifest.json`
 | API | Render free web service (`render.yaml`) | 750 hours a month; sleeps after 15 idle minutes and takes about a minute to wake | No (Render may ask for a $1 check that it reverses; keep every service on `plan: free`) |
 | Database, sign-in, file storage | Supabase free | 500 MB Postgres, 1 GB storage, 50,000 users; pauses after a week with no activity | No |
 | Counters and rate limits | Upstash Redis free | 500K commands and 256 MB a month | No |
-| Agent model | Gemini API free tier (`gemini-3.8-flash`) | Google's free-tier rate limits | No |
+| Agent model | Gemini API free tier (`gemini-3.5-flash-lite`, with `gemini-3.8-flash` as the backup) | Google's free-tier rate limits | No |
 | Instagram data | Apify free | $5 of usage a month | No |
 | Web search for trends and fact checks | Tavily free | 1,000 searches a month | No |
 
