@@ -670,12 +670,14 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
     from curo.routes import llm_proxy
 
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setenv("LLM_PROXY_BUSY_PAUSE_S", "0")
     get_settings.cache_clear()
     for key in get_redis().scan_iter("llm:*"):
         get_redis().delete(key)
     asked = []
     blocks = {"gemini-3.5-flash-lite"}
     busy = set()
+    once = set()
     refused_sse = (
         b'data: {"choices":[{"delta":{},"finish_reason":"content_filter: PROHIBITED_CONTENT"}]}'
         b"\n\ndata: [DONE]\n\n"
@@ -686,6 +688,9 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
         model = json.loads(request.content)["model"]
         asked.append(model)
         if model in busy:
+            return httpx.Response(503, json={"error": {"message": "overloaded"}})
+        if model in once:
+            once.discard(model)
             return httpx.Response(503, json={"error": {"message": "overloaded"}})
         content = refused_sse if model in blocks else answer_sse
         return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=content)
@@ -710,14 +715,21 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
         msg = r.json()["choices"][0]["message"]
         assert msg["role"] == "assistant" and "safety filter" in msg["content"]
 
-        # A busy model gets the same one retry on the other model.
+        # A busy model is asked once more, then the other model gets one try.
         blocks.clear()
         busy.add("gemini-3.5-flash-lite")
         asked.clear()
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b'"ok"' in r.content
-        assert asked == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
-        busy.add("gemini-3.8-flash")
+        assert asked == ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
+        # Busy only once: the second ask on the same model answers.
+        once.add("gemini-3.5-flash-lite")
+        busy.clear()
+        asked.clear()
+        r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
+        assert r.status_code == 200 and b'"ok"' in r.content
+        assert asked == ["gemini-3.5-flash-lite", "gemini-3.5-flash-lite"]
+        busy.update({"gemini-3.5-flash-lite", "gemini-3.8-flash"})
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 502 and "503" in r.text
     finally:

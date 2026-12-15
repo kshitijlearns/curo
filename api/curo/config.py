@@ -223,6 +223,7 @@ class Settings(BaseSettings):
     # The web host cuts a proxied request at about two minutes, so the total stays under it.
     llm_proxy_wait_s: float = 70
     llm_proxy_total_wait_s: float = 110
+    llm_proxy_busy_pause_s: float = 2  # pause before asking a busy model again
     llm_proxy_max_body_kb: int = 256
     llm_proxy_daily_requests: int = 900  # all visitors together (stays inside the free quota)
     llm_proxy_visitor_hourly: int = 120  # one visitor (by IP)

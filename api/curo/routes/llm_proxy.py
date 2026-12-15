@@ -11,6 +11,7 @@ Visitors can always switch to their own key (BYOK) in the runtime's settings.
 
 from __future__ import annotations
 
+import asyncio
 import contextlib
 import hashlib
 import json
@@ -246,6 +247,15 @@ async def chat_completions(request: Request) -> Response:
     upstream, head, rest, tally = await _ask(client, url, out, headers, s.llm_proxy_wait_s)
     fallback = s.llm_proxy_fallback_model
     why = _why_retry(upstream, tally)
+    if upstream is not None and upstream.status_code in BUSY_STATUSES:
+        # Google's "busy" errors usually pass within seconds, and the backup model is far
+        # slower on the free tier, so ask the same model once more before switching.
+        log.warning("llm proxy: %s %s; asking it again", out["model"], why)
+        await upstream.aclose()
+        await asyncio.sleep(s.llm_proxy_busy_pause_s)
+        left = s.llm_proxy_total_wait_s - (time.monotonic() - started)
+        upstream, head, rest, tally = await _ask(client, url, out, headers, max(left, 15))
+        why = _why_retry(upstream, tally)
     if why and fallback and fallback != out["model"]:
         # Google refused the prompt before answering (a handle with "little" in it, say), or
         # the model was busy or out of free quota. One retry on the other model, which has
@@ -311,6 +321,7 @@ async def chat_completions(request: Request) -> Response:
 
 
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+BUSY_STATUSES = {500, 502, 503, 504}
 
 
 def _why_retry(upstream: httpx.Response | None, tally: _Tally) -> str | None:
