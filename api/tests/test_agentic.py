@@ -699,13 +699,13 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
         c = TestClient(create_app())
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b'"ok"' in r.content
-        assert asked == ["gemini-3.8-flash", "gemini-2.5-flash"]
+        assert asked == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
-        blocks.add("gemini-2.5-flash")
+        blocks.add("gemini-3.5-flash-lite")
         asked.clear()
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b"safety filter" in r.content and b"[DONE]" in r.content
-        assert asked == ["gemini-3.8-flash", "gemini-2.5-flash"]
+        assert asked == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
         r = c.post("/v1/llm/chat/completions", json=body)  # not streamed: one JSON answer
         msg = r.json()["choices"][0]["message"]
         assert msg["role"] == "assistant" and "safety filter" in msg["content"]
@@ -716,8 +716,8 @@ def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypa
         asked.clear()
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 200 and b'"ok"' in r.content
-        assert asked == ["gemini-3.8-flash", "gemini-2.5-flash"]
-        busy.add("gemini-2.5-flash")
+        assert asked == ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
+        busy.add("gemini-3.5-flash-lite")
         r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
         assert r.status_code == 502 and "503" in r.text
     finally:

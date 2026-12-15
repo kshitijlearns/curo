@@ -209,14 +209,14 @@ class Settings(BaseSettings):
     llm_proxy_upstream: str = "https://generativelanguage.googleapis.com/v1beta/openai"
     llm_proxy_api_key: str = ""  # empty = GEMINI_API_KEY for Google, else OPENROUTER_API_KEY
     openrouter_api_key: str = ""
-    llm_proxy_models: str = "gemini-3.8-flash,gemini-2.5-flash"  # comma-separated allowlist
+    llm_proxy_models: str = "gemini-3.8-flash,gemini-3.5-flash-lite"  # comma-separated allowlist
     # Set by the server on every request. Gemini counts its thinking inside this cap, so a
     # small cap can end a turn with nothing to show (finish_reason "length").
     llm_proxy_max_tokens: int = 8192
     llm_proxy_reasoning_effort: str = "low"  # Google upstream only; "" leaves the default
     # When Google's safety filter blocks a prompt outright (finish "content_filter", nothing
     # sent), ask this model once instead. "" turns the retry off.
-    llm_proxy_fallback_model: str = "gemini-2.5-flash"
+    llm_proxy_fallback_model: str = "gemini-3.5-flash-lite"
     # Send every request upstream as this model, whatever the page asked for. "" = as asked.
     llm_proxy_upstream_model: str = ""
     # Seconds to wait for the first model before trying the fallback, and for both together.
