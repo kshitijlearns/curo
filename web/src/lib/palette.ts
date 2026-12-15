@@ -29,12 +29,3 @@ export type Tone = 'lavender' | 'peach' | 'white' | 'navy' | 'coral';
 /** Cards in a list alternate between the two pastel surfaces. */
 export const TONES: Tone[] = ['lavender', 'peach'];
 export const toneAt = (i: number): Tone => TONES[((i % TONES.length) + TONES.length) % TONES.length];
-
-/** A persona's stored colour name → its tone (the stored names are kept so identities stay). */
-export const PERSONA_TONE: Record<string, Tone> = {
-  blue: 'lavender',
-  lavender: 'navy',
-  pink: 'peach',
-  ink: 'coral',
-  gray: 'white',
-};

@@ -1,7 +1,7 @@
 'use client';
 /**
  * Studio (v4, "soft editorial", D248). Opened from the Nav it reads like a chat: type any idea and
- * Curo scores it with your followers, then "Make this". A project goes through four steps on a
+ * Curo scores it, then "Make this". A project goes through four steps on a
  * stepper (the open one a coral pill with its name, the others numbered circles):
  * 1. Ideas: lavender cards, each with its score ring over the card's edge and an arrow to pick it
  * 2. Script: what the draft runs to, then each beat: its time in coral, what it does in italics,
@@ -19,9 +19,8 @@ import { AskThread, useAskCuro } from '@/components/AskCuro';
 import { Carousel } from '@/components/Carousel';
 import { Arrow, ErrorNote, Loading, Ring, SectionTitle } from '@/components/Chrome';
 import { Icon } from '@/components/Icon';
-import { WhoThisIsFor } from '@/components/Personas';
 import { api, waitForJob, type S } from '@/lib/api';
-import { useOpportunities, usePersonaReactions, useProject, useSaved } from '@/lib/hooks';
+import { useOpportunities, useProject, useSaved } from '@/lib/hooks';
 import { useApp } from '@/state/app';
 
 const MAX_HASHTAGS = 5;
@@ -52,6 +51,9 @@ function StudioTitle() {
 }
 
 // ---------------------------------------------------------------------- start: a chat
+
+/** The server still explains some reasons with follower groups; those lines are hidden (D251). */
+const PERSONA_TEXT = /follower group|persona/i;
 
 type Check = { idea: string; v: S['Validation'] | null; error?: string };
 
@@ -122,12 +124,11 @@ function StudioStart() {
                   <Ring value={Math.round(c.v.score * 10)} size={96} shadow className="verdict-ring" label={`Score ${Math.round(c.v.score * 10)} of 10`} />
                   <span className="tag">{c.v.verdict}</span>
                   <h3 className="verdict-title">{c.idea}</h3>
-                  {c.v.personas?.summary ? <p className="verdict-sum">{c.v.personas.summary}</p> : null}
                   <ul className="verdict-list">
                     {c.v.reasons.map((r) => (
                       <li key={r.text}>
                         <strong>{r.text}</strong>
-                        <small>{r.evidence}</small>
+                        {r.evidence && !PERSONA_TEXT.test(r.evidence) ? <small>{r.evidence}</small> : null}
                       </li>
                     ))}
                     {c.v.tweaks.map((t) => (
@@ -374,7 +375,7 @@ const SLOT = { proven: 'Proven for you', adapted: 'A trend, made yours', explore
 function IdeasStep({ p, busy, onMore, onPick }: { p: S['Project']; busy: boolean; onMore: () => void; onPick: (id: string) => void }) {
   const rounds = p.rounds as S['IdeaRound'][];
   const latest = rounds[rounds.length - 1];
-  // A project from the creator's own idea (or a persona's "Make this") starts with that idea.
+  // A project from the creator's own idea starts with that idea.
   const shown = latest?.ideas ?? (p.idea ? [p.idea] : []);
   if (!shown.length) return busy ? null : <Working text="Curo is writing your first three ideas…" />;
   return (
@@ -643,7 +644,6 @@ function CaptionStep({
 }) {
   const s = useApp();
   const c = p.captions;
-  const who = usePersonaReactions(p.id, c ? `caption:${c.version}` : null, { target_type: 'caption' });
   const [tags, setTags] = useState<string[]>(c?.hashtags ?? []);
   useEffect(() => setTags(c?.hashtags ?? []), [c?.hashtags]);
   const candidates = useMemo(() => c?.candidates ?? [], [c]);
@@ -723,7 +723,6 @@ function CaptionStep({
           );
         })}
       </div>
-      <WhoThisIsFor data={who.data} />
       <button className="btn block" style={{ marginTop: 8 }} onClick={onSave}>
         <Icon name="bookmark" size={18} strokeWidth={2} /> Save draft
       </button>

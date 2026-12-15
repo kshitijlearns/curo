@@ -4,9 +4,8 @@
  * 1. • Opportunity Area: a carousel of lavender and peach cards, each with a coral heart (save)
  *    on its corner and a score ring over its edge; tap → the opportunity
  * 2. • Trending for you: a smaller carousel (tap → detail with "Make this my way")
- * 3. • Your followers: the four personas, ranked (tap → detail sheet)
- * 4. • They want more of: each persona's asks, one tap starts a Studio project
- * 5. • Creator Recap: the latest recap and four numbers
+ * 3. • Creator Recap: the latest recap and four numbers
+ * (Follower Personas were removed in D251.)
  * Each section loads on its own: a skeleton while loading, a retry card if it fails.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
@@ -19,7 +18,7 @@ import { Arrow, Chip, Ring, SectionTitle } from '@/components/Chrome';
 import { ProgressStrip } from '@/components/FirstRun';
 import { Icon } from '@/components/Icon';
 import { Overlay } from '@/components/Overlay';
-import { PersonaPodium, WantsPanel } from '@/components/Personas';
+import { recapSlides } from '@/components/StoryPlayer';
 import { api, type S } from '@/lib/api';
 import { useLatestRecap, useMe, useOnboardingStatus, useOpportunities, useSaveOpportunity, useTrends } from '@/lib/hooks';
 import { toneAt } from '@/lib/palette';
@@ -85,8 +84,6 @@ export function HomeView() {
 
       <OpportunitySection />
       <TrendSection />
-      <PersonaPodium />
-      <WantsPanel />
       <RecapSection />
     </>
   );
@@ -126,7 +123,7 @@ function RecapSection() {
     );
   }
   const open = (slide?: string) => {
-    const i = slide ? (r.slides ?? []).findIndex((x) => x.slide_id === slide) : 0;
+    const i = slide ? recapSlides(r).findIndex((x) => x.slide_id === slide) : 0;
     router.push(`/recap?id=${r.id}${i > 0 ? `&slide=${i}` : ''}`);
   };
   return (

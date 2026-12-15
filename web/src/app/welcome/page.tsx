@@ -8,14 +8,13 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 
 import { ArtHome, ArtSimulator, ArtStudio, ProgressStrip } from '@/components/FirstRun';
-import { AvatarSkeleton } from '@/components/PersonaAvatar';
 import { useOnboardingStatus } from '@/lib/hooks';
 import { signedIn } from '@/lib/session';
 
 const CARDS = [
   {
     title: 'Your Home: know what’s working',
-    body: 'Meet the four groups of people who follow you and what they think of your reels. Every month you get a Creator Recap, a story of your content and your audience, plus opportunity areas and what’s trending in your niche.',
+    body: 'See the opportunity areas Curo finds for you and what’s trending in your niche. Every month you get a Creator Recap, a story of your content and your audience.',
     art: <ArtHome />,
   },
   {
@@ -97,7 +96,7 @@ export default function Welcome() {
           <div aria-hidden="true" style={{ display: 'flex', gap: 10, justifyContent: 'center' }}>
             {[1, 2, 3, 4].map((k) => (
               <span key={k} style={{ animation: `pulse 1.4s ${k * 0.15}s ease-in-out infinite` }}>
-                <AvatarSkeleton size={44} seed={k * 3571} />
+                <span style={{ display: 'block', width: 44, height: 44, borderRadius: '50%', background: k % 2 ? 'var(--lavender)' : 'var(--peach)' }} />
               </span>
             ))}
           </div>

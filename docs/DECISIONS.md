@@ -1682,6 +1682,16 @@ row of line-drawn frames, the one in front showing its time, shot and what to do
 the five-hashtag limit; the end of the flow is "Save draft" (the Simulator is one tap away in the
 Nav), not a big "Test it in the Simulator" button.
 
+### D251 · Follower Personas are removed from the app — settled (reverses D223–D240 in the web app)
+The creator decided not to do Follower Personas any more. The web app drops them everywhere:
+Home's "Your followers" and "They want more of", the persona sheet and chat, the Studio persona
+reactions ("Who this is for", the verdict's persona summary), the Simulator's "How each follower
+group reacted", persona orbs (`PersonaAvatar`, `lib/avatar.ts`, `/dev/avatars`) and the recap's
+persona slides (skipped by `recapSlides`, so older recaps still play). Simulator audience groups
+are shown as "Group 1–4", not by persona name. The backend's persona code (routes, the nightly
+build, the Simulator drawing its agents from the groups, persona slides in new recaps) is left in
+place for now; `avatar.fixture.json` stays until the backend's copy of the avatar code goes.
+
 ## Schema additions (beyond the MVP doc's key columns; built in Phase 2, in `db/migrations/`)
 
 | Column | Why |

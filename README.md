@@ -42,19 +42,13 @@ fixture handle such as **@stylewithrhea**). Three cards explain Home, Idea Studi
 Simulator while a live strip shows the backend reading the profile; then your first **Creator
 Recap** plays as a story, ending with what type of creator you are and a share card. After it
 you can save the account with an email code, or choose "Maybe later". Home then shows four
-swipeable sections: What your followers think of you, your Creator Recap, Opportunity areas
-and Trending for you. A new recap arrives on the 1st of every month.
+sections: Opportunity areas, Trending for you and your Creator Recap. A new recap arrives on the 1st of every month.
 
-### Follower Personas (v2.2)
+### Follower Personas (removed)
 
-Every creator gets **4 Follower Personas**: characters that summarise the main groups of people
-commenting on their reels (k-means on comment embeddings and behaviour, profiled in code,
-written by Claude, checked for numbers and sensitive attributes). Each has a dot-cluster avatar
-that reacts (glowing purple orbs, see **`/dev/avatars`**). They're introduced in the recap ("Meet your followers"),
-get a card each at the top of Home (tap for the detail sheet and a chat), react to every Studio
-idea and draft from a row above the composer (tap one for its own take; A in the idea score is
-their share-weighted score), and the Simulator's 1,000 agents are drawn from them, with "How
-each follower group reacted". Personas are summaries, not real people.
+Follower Personas (v2.2) are no longer part of the app (D251): no persona cards on Home, no
+persona row or reactions in Studio, no "How each follower group reacted" in the Simulator and no
+persona slides in the recap. The backend still has the v2.2 code for now.
 
 ### Signing in and the demo data
 

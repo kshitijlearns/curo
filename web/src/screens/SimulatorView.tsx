@@ -1,6 +1,6 @@
 'use client';
 /**
- * The Simulator (v2, v3 look): upload the recorded video; CURO's AI audience — personas built from the
+ * The Simulator (v2, v4 look): upload the recorded video; CURO's AI audience — viewers modelled on the
  * creator's own comments — watches it, reacts, comments and replies. The result leads with the
  * engagement score, then predicted ranges, the skip curve, the best time to post, what's
  * working / holding it back / to edit (with timestamps), and the simulated comments, each
@@ -10,16 +10,18 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 
 import { AskThread, useAskCuro } from '@/components/AskCuro';
-import { ErrorNote, Loading, Ring } from '@/components/Chrome';
+import { ErrorNote, Loading, Ring, SectionTitle } from '@/components/Chrome';
 import { Overlay } from '@/components/Overlay';
 import { Icon, type IconName } from '@/components/Icon';
-import { AvatarSkeleton, PersonaAvatar } from '@/components/PersonaAvatar';
-import { PersonaChat, PersonaLabel, SectionHead } from '@/components/Personas';
-import type { Mood, PersonaColor } from '@/lib/avatar';
 import { api, uploadVideo, waitForJob, type S } from '@/lib/api';
-import { usePersonas, useProject, useSimulation } from '@/lib/hooks';
-import { PERSONA_TONE, toneAt } from '@/lib/palette';
+import { useProject, useSimulation } from '@/lib/hooks';
+import { toneAt } from '@/lib/palette';
 import { useApp } from '@/state/app';
+
+/** A section title with an optional quiet hint on the right. */
+function SectionHead({ title, bold, hint }: { title: string; bold?: string; hint?: string }) {
+  return <SectionTitle title={title} bold={bold} small aside={hint ? <span className="hint">{hint}</span> : undefined} />;
+}
 
 export const SIM_LABEL = 'Simulated by CURO’s AI audience. Not real comments.';
 
@@ -35,7 +37,6 @@ function SimStart({ parent }: { parent?: S['Simulation'] }) {
   const qc = useQueryClient();
   const project = useProject(parent ? parent.project_id ?? null : s.projectId);
   const samples = useQuery({ queryKey: ['samples'], queryFn: () => api<S['SampleVideo'][]>('/uploads/samples') });
-  const personas = usePersonas();
   const [link, setLink] = useState(true);
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
@@ -102,7 +103,6 @@ function SimStart({ parent }: { parent?: S['Simulation'] }) {
     }
   };
 
-  const crowd = (personas.data?.personas ?? []).slice(0, 4);
   return (
     <>
       <h1 className="page-title">{parent ? 'Take two' : 'Simulator'}</h1>
@@ -111,14 +111,12 @@ function SimStart({ parent }: { parent?: S['Simulation'] }) {
       </p>
 
       <div className="audience-strip">
-        <span className="orb-stack" aria-hidden="true">
-          {crowd.length
-            ? crowd.map((p) => <PersonaAvatar key={p.id} seed={p.avatar_seed} color={p.color as PersonaColor} mood={p.mood as Mood} size={36} decorative animated={false} />)
-            : [1, 2, 3, 4].map((i) => <AvatarSkeleton key={i} size={36} seed={i * 4099} />)}
+        <span className="circle" aria-hidden="true">
+          <Icon name="users" size={20} strokeWidth={1.8} />
         </span>
         <span className="pill-row-main">
-          <strong>1,000 AI followers</strong>
-          <small>drawn from your {crowd.length || 4} follower groups</small>
+          <strong>1,000 AI viewers</strong>
+          <small>They watch, react and comment like your real audience.</small>
         </span>
       </div>
 
@@ -328,7 +326,6 @@ function SimResult({ id }: { id: string }) {
 
       {crowd ? <Explain ex={crowd.explain} /> : null}
       {(sim.edits ?? []).length ? <Edits sim={sim} /> : null}
-      {crowd?.personas?.length ? <PersonaGroups crowd={crowd} simId={id} /> : null}
 
       {crowd?.comments.length ? (
         <section aria-label="Simulated comments">
@@ -336,12 +333,12 @@ function SimResult({ id }: { id: string }) {
           <div className="comments">
             {crowd.comments.slice(0, 12).map((c) => (
               <button key={c.agent_no} className="comment" onClick={() => setAgent(c.agent_no)} aria-label={`Talk to Agent ${c.agent_no}`}>
-                <span className={`agent-dot tone-${PERSONA_TONE[c.color ?? ''] ?? 'lavender'}`} aria-hidden="true">
+                <span className={`agent-dot tone-${toneAt(c.agent_no)}`} aria-hidden="true">
                   {c.agent_no}
                 </span>
                 <span className="comment-body">
                   <small>
-                    Agent {c.agent_no} · {c.segment}
+                    Agent {c.agent_no}
                   </small>
                   <span className="comment-text">{c.text}</span>
                   {(c.replies ?? []).slice(0, 2).map((rp, i) => (
@@ -376,7 +373,7 @@ function SimResult({ id }: { id: string }) {
                   <i className={`tone-${segBlock(crowd, g.label, i)}`} aria-hidden="true" />
                   <span className="pill-row-main">
                     <strong>
-                      {g.label} <span className="muted">{Math.round(g.share * 100)}%</span>
+                      Group {i + 1} <span className="muted">{Math.round(g.share * 100)}%</span>
                     </strong>
                     {g.description ? <small>{g.description}</small> : null}
                   </span>
@@ -384,7 +381,7 @@ function SimResult({ id }: { id: string }) {
               ))}
             </div>
             <p className="small muted" style={{ marginTop: 10 }}>
-              Drawn from your {crowd.segments.length} follower personas, in proportion to each one’s share.
+              {crowd.segments.length} groups in your AI audience, sized like your real one.
             </p>
           </div>
         </section>
@@ -403,10 +400,9 @@ function SimResult({ id }: { id: string }) {
   );
 }
 
-/** A segment's block: its persona's colour when the names match, else the rotation. */
-function segBlock(crowd: S['SimAudienceResult'], label: string, i: number) {
-  const p = (crowd.personas ?? []).find((x) => x.short_name === label || x.name === label);
-  return p ? PERSONA_TONE[p.color] ?? toneAt(i) : toneAt(i);
+/** A segment's colour: the two surfaces in turn. */
+function segBlock(_crowd: S['SimAudienceResult'], _label: string, i: number) {
+  return toneAt(i);
 }
 
 /** While the audience watches: a field of 120 dots lighting up, and the current step. */
@@ -419,7 +415,7 @@ function Watching({ text }: { text: string }) {
         ))}
       </div>
       <span className="eyebrow">
-        1,000 AI followers
+        1,000 AI viewers
       </span>
       <strong className="watching-text">{text}</strong>
     </section>
@@ -443,107 +439,6 @@ function Working({ text }: { text: string }) {
 const METRIC = { views: 'Views', likes: 'Likes', comments: 'Comments', shares: 'Shares', saves: 'Saves' } as const;
 
 const pct = (x: number | null | undefined) => (x === null || x === undefined ? '—' : `${(x * 100).toFixed(x < 0.1 ? 1 : 0)}%`);
-
-/** v2.2: "How each follower group reacted" — one row per persona; tap for its own take. */
-function PersonaGroups({ crowd, simId }: { crowd: S['SimAudienceResult']; simId: string }) {
-  const [open, setOpen] = useState<string | null>(null);
-  const g = (crowd.personas ?? []).find((x) => x.persona_id === open);
-  return (
-    <section aria-label="How each follower group reacted">
-      <SectionHead title="How each group reacted" />
-      <div className="stack" style={{ gap: 10 }}>
-        {(crowd.personas ?? []).map((p) => {
-          const kept = p.kept_watching ?? 0;
-          return (
-            <button key={p.persona_id} className={`group-card tone-${PERSONA_TONE[p.color] ?? 'lavender'}`} onClick={() => setOpen(p.persona_id)} aria-label={`${p.name}: ${p.takeaway} Open their take`}>
-              <div className="row" style={{ gap: 12 }}>
-                <PersonaAvatar seed={p.avatar_seed} color={p.color as PersonaColor} mood={p.mood as Mood} size={48} name={p.name} share={p.share} decorative />
-                <span className="pill-row-main">
-                  <strong>{p.short_name}</strong>
-                  <small>{p.agents} agents</small>
-                </span>
-                <span className="group-kept">
-                  {pct(p.kept_watching)}
-                  <small>kept watching</small>
-                </span>
-              </div>
-              <div className="mini-bar on-block" aria-hidden="true">
-                <i style={{ width: `${Math.round(kept * 100)}%` }} />
-              </div>
-              <div className="row wrap group-rates">
-                <span>
-                  <Icon name="likes" size={13} strokeWidth={2} /> {pct(p.rates.likes)}
-                </span>
-                <span>
-                  <Icon name="comments" size={13} strokeWidth={2} /> {pct(p.rates.comments)}
-                </span>
-                <span>
-                  <Icon name="shares" size={13} strokeWidth={2} /> {pct(p.rates.shares)}
-                </span>
-                <span>
-                  <Icon name="bookmark" size={13} strokeWidth={2} /> {pct(p.rates.saves)}*
-                </span>
-                <span>{pct(p.watched_to_end)} to the end</span>
-              </div>
-              <p className="group-take">{p.takeaway}</p>
-            </button>
-          );
-        })}
-      </div>
-      {(crowd.studio_compare ?? []).length ? (
-        <div className="stack" style={{ gap: 4, marginTop: 10 }}>
-          {(crowd.studio_compare ?? []).map((l) => (
-            <p key={l} className="small light" style={{ margin: 0 }}>
-              {l}
-            </p>
-          ))}
-        </div>
-      ) : null}
-      <p className="small muted" style={{ margin: '10px 4px 0' }}>
-        * Saves are simulated. {crowd.persona_label}
-      </p>
-      {g ? (
-        <Overlay labelledBy="sim-persona" onClose={() => setOpen(null)}>
-          <div className={`sheet-hero tone-${PERSONA_TONE[g.color] ?? 'lavender'}`}>
-            <div className="row between" style={{ alignItems: 'flex-start' }}>
-              <PersonaAvatar seed={g.avatar_seed} color={g.color as PersonaColor} mood={g.mood as Mood} size={72} name={g.name} share={g.share} />
-              <button className="circle white" onClick={() => setOpen(null)} aria-label="Close">
-                <Icon name="close" size={18} />
-              </button>
-            </div>
-            <h2 id="sim-persona" className="block-title">
-              {g.name}
-            </h2>
-            <p style={{ margin: 0 }}>{g.takeaway}</p>
-          </div>
-          {g.opinion ? (
-            <>
-              <p className="pop-reaction" style={{ marginTop: 4 }}>
-                {g.opinion.reaction_label}
-              </p>
-              <blockquote className="thought">“{g.opinion.opinion}”</blockquote>
-              {g.opinion.win_them_over ? (
-                <div className="note-card">
-                  <span className="circle sm white" aria-hidden="true">
-                    <Icon name="bolt" size={14} strokeWidth={2} />
-                  </span>
-                  <p>
-                    <b>What would win them over:</b> {g.opinion.win_them_over}
-                  </p>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-          <p className="label-sim" style={{ marginTop: 12 }}>
-            {SIM_LABEL}
-          </p>
-          <PersonaChat personaId={g.persona_id} name={g.short_name} context="simulator" contextId={simId} />
-          <PersonaLabel style={{ marginTop: 10 }} />
-        </Overlay>
-      ) : null}
-    </section>
-  );
-}
 
 const METRIC_ICON = { views: 'views', likes: 'likes', comments: 'comments', shares: 'shares', saves: 'bookmark' } as const;
 
@@ -700,7 +595,6 @@ function AgentChat({ simId, agentNo, onClose }: { simId: string; agentNo: number
         <div className="row between">
           <h2 id="agent-title" style={{ margin: 0, fontSize: 20 }}>
             Agent {agentNo}
-            {a ? ` · ${a.segment_label}` : ''}
           </h2>
           <button className="circle sm" onClick={onClose} aria-label="Close">
             <Icon name="close" size={18} />
