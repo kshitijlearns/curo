@@ -77,7 +77,14 @@ def _jwks() -> jwt.PyJWKClient:
         raise jwt.InvalidTokenError("asymmetric token but no SUPABASE_URL to fetch keys from")
     jwks_url = f"{url}/auth/v1/.well-known/jwks.json"
     if _jwks_client is None or _jwks_client.uri != jwks_url:
-        _jwks_client = jwt.PyJWKClient(jwks_url, cache_keys=True, lifespan=600, timeout=10)
+        # Supabase sits behind Cloudflare, which can refuse urllib's default User-Agent, and
+        # some projects want an apikey on every request; the server-side key is fine here.
+        headers = {"User-Agent": "curo-api/1 (+jwks)", "Accept": "application/json"}
+        if get_settings().supabase_service_role_key:
+            headers["apikey"] = get_settings().supabase_service_role_key
+        _jwks_client = jwt.PyJWKClient(
+            jwks_url, cache_keys=True, lifespan=600, timeout=10, headers=headers
+        )
     return _jwks_client
 
 
@@ -106,7 +113,13 @@ def verify_token(token: str) -> User:
         hint = ""
         if alg == "HS256" and not get_settings().supabase_jwt_secret_configured:
             hint = " (HS256 token but SUPABASE_JWT_SECRET is not set)"
-        log.warning("rejected session token: alg=%s %s%s", alg, type(exc).__name__, hint)
+        log.warning(
+            "rejected session token: alg=%s %s: %s%s",
+            alg,
+            type(exc).__name__,
+            str(exc)[:200],
+            hint,
+        )
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired session") from exc
 
 
