@@ -385,8 +385,10 @@ async def _ask(client: httpx.AsyncClient, url: str, out: dict, headers: dict, wa
         log.warning("llm proxy: %s: %s", out.get("model"), type(exc).__name__)
         return None, b"", _nothing(), tally
     if upstream.status_code >= 400:
-        await upstream.aread()
-        log.warning("llm proxy: %s answered %s", out.get("model"), upstream.status_code)
+        body = await upstream.aread()
+        # Google's error text says why (overloaded, quota, a bad tool schema); it holds no key.
+        reason = body[:300].decode("utf-8", "replace").replace("\n", " ")
+        log.warning("llm proxy: %s answered %s: %s", out.get("model"), upstream.status_code, reason)
         return upstream, b"", _nothing(), tally
     head = b""
     if not out.get("stream"):
