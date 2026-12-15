@@ -94,3 +94,21 @@ def test_a_rejected_token_logs_why_without_the_token(monkeypatch, caplog):
         auth.verify_token(token)
     assert "alg=HS256" in caplog.text
     assert token not in caplog.text
+
+
+def test_a_key_in_supabase_url_is_named_as_a_mistake_but_never_printed(monkeypatch, caplog):
+    from curo.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "supabase_url", "https://sb_secret_abcdefghijklmnop")
+    monkeypatch.setattr(auth, "_jwks_client", None)
+    key = ec.generate_private_key(ec.SECP256R1())
+    token = jwt.encode(_claims(uuid4()), key, algorithm="ES256", headers={"kid": "k1"})
+    monkeypatch.setattr(
+        jwt.PyJWKClient,
+        "get_signing_key_from_jwt",
+        lambda self, t: (_ for _ in ()).throw(jwt.PyJWKClientConnectionError("no such host")),
+    )
+    with caplog.at_level("WARNING", logger="curo.auth"), pytest.raises(HTTPException):
+        auth.verify_token(token)
+    assert "looks like a key" in caplog.text
+    assert "sb_secret_abcdefghijklmnop" not in caplog.text

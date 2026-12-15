@@ -116,7 +116,11 @@ def verify_token(token: str) -> User:
         elif isinstance(exc, jwt.PyJWKClientError):
             # The project URL is public (the web app ships it), so naming its host is safe.
             host = get_settings().supabase_url.split("://", 1)[-1].split("/", 1)[0]
-            hint = f" (fetching keys from SUPABASE_URL host {host!r})"
+            if host.startswith(("sb_", "eyJ")) or "." not in host:
+                # Never print it: a key pasted into the wrong variable may be a secret one.
+                hint = " (SUPABASE_URL is not a URL; it looks like a key. Use the project URL.)"
+            else:
+                hint = f" (fetching keys from SUPABASE_URL host {host!r})"
         log.warning(
             "rejected session token: alg=%s %s: %s%s",
             alg,
