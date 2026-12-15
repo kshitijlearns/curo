@@ -214,6 +214,11 @@ class Settings(BaseSettings):
     # small cap can end a turn with nothing to show (finish_reason "length").
     llm_proxy_max_tokens: int = 8192
     llm_proxy_reasoning_effort: str = "low"  # Google upstream only; "" leaves the default
+    # When Google's safety filter blocks a prompt outright (finish "content_filter", nothing
+    # sent), ask this model once instead. "" turns the retry off.
+    llm_proxy_fallback_model: str = "gemini-2.5-flash"
+    # Send every request upstream as this model, whatever the page asked for. "" = as asked.
+    llm_proxy_upstream_model: str = ""
     llm_proxy_max_body_kb: int = 256
     llm_proxy_daily_requests: int = 900  # all visitors together (stays inside the free quota)
     llm_proxy_visitor_hourly: int = 120  # one visitor (by IP)

@@ -15,6 +15,7 @@ import contextlib
 import hashlib
 import json
 import logging
+import time
 
 import httpx
 from fastapi import APIRouter, Request, Response
@@ -143,21 +144,37 @@ class _Tally:
             if choice.get("finish_reason"):
                 self.finish = choice["finish_reason"]
 
-    def log(self, model: str | None) -> None:
+    def blocked(self) -> bool:
+        """The provider refused the prompt and sent nothing at all."""
+        self._whole()
+        return bool(
+            self.finish
+            and self.finish.startswith("content_filter")
+            and not self.chars
+            and not self.tools
+        )
+
+    def _whole(self) -> None:
         if self.buf.strip().startswith(b"{"):  # not streamed: one JSON body
             with contextlib.suppress(ValueError):
                 self.take(json.loads(self.buf))
+                self.buf = b""
+
+    def log(self, model: str | None, seconds: float | None = None) -> None:
+        self._whole()
         u = self.usage or {}
         level = logging.WARNING if not self.chars and not self.tools else logging.INFO
         log.log(
             level,
-            "llm proxy: model=%s finish=%s text_chars=%d tool_calls=%d tokens in=%s out=%s",
+            "llm proxy: model=%s finish=%s text_chars=%d tool_calls=%d tokens in=%s out=%s "
+            "seconds=%s",
             model,
             self.finish,
             self.chars,
             self.tools,
             u.get("prompt_tokens"),
             u.get("completion_tokens"),
+            "?" if seconds is None else f"{seconds:.1f}",
         )
 
 
@@ -221,17 +238,29 @@ async def chat_completions(request: Request) -> Response:
     }
     if s.agentic_public_origin:
         headers["HTTP-Referer"] = s.agentic_public_origin.split(",")[0].strip()
+    if s.llm_proxy_upstream_model:
+        out["model"] = s.llm_proxy_upstream_model
     url = f"{s.llm_proxy_upstream.rstrip('/')}/chat/completions"
     client = httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10))
-    try:
-        upstream = await client.send(
-            client.build_request("POST", url, json=out, headers=headers), stream=True
+    started = time.monotonic()
+    upstream, head, rest, tally = await _ask(client, url, out, headers)
+    fallback = s.llm_proxy_fallback_model
+    if upstream is not None and tally.blocked() and fallback and fallback != out["model"]:
+        # Google refused the prompt before answering. One retry on the other model, which
+        # often lets an ordinary request through (a handle with "little" in it, say).
+        log.warning(
+            "llm proxy: %s blocked the prompt (%s); retrying on %s",
+            out["model"],
+            tally.finish,
+            fallback,
         )
-    except httpx.HTTPError:
+        await upstream.aclose()
+        out["model"] = fallback
+        upstream, head, rest, tally = await _ask(client, url, out, headers)
+    if upstream is None:
         await client.aclose()
         return _refuse(request, 502, "CURO's AI provider didn't answer. Try again in a moment.")
     if upstream.status_code >= 400:
-        await upstream.aread()
         await upstream.aclose()
         await client.aclose()
         if upstream.status_code == 429:
@@ -246,17 +275,32 @@ async def chat_completions(request: Request) -> Response:
         )
 
     model = out.get("model")
+    if tally.blocked():
+        # Still refused: say so in the chat rather than leave an empty bubble.
+        await upstream.aclose()
+        await client.aclose()
+        tally.log(model, time.monotonic() - started)
+        body_out = _said(model, BLOCKED_TEXT, bool(out.get("stream")))
+        return _cors(
+            request,
+            Response(
+                body_out,
+                media_type="text/event-stream" if out.get("stream") else "application/json",
+                headers={"Cache-Control": "no-cache", "X-Nsdeploy-LLM-Route": "publisher-funded"},
+            ),
+        )
 
     async def relay():
-        tally = _Tally()
         try:
-            async for chunk in upstream.aiter_bytes():  # decoded: we set our own headers
+            if head:
+                yield head
+            async for chunk in rest:  # decoded: we set our own headers
                 tally.feed(chunk)
                 yield chunk
         finally:
             await upstream.aclose()
             await client.aclose()
-            tally.log(model)
+            tally.log(model, time.monotonic() - started)
 
     response = StreamingResponse(
         relay(),
@@ -265,3 +309,75 @@ async def chat_completions(request: Request) -> Response:
         headers={"Cache-Control": "no-cache", "X-Nsdeploy-LLM-Route": "publisher-funded"},
     )
     return _cors(request, response)
+
+
+BLOCKED_TEXT = (
+    "Google's safety filter stopped this message before I could answer, so nothing was saved. "
+    'This can happen with ordinary words, such as a handle with "little" in it. Try asking '
+    "again in other words, for example without the Instagram handle, or add your own key in "
+    "AI model settings."
+)
+
+
+def _said(model: str | None, text: str, stream: bool) -> bytes:
+    """One assistant message in the shape the runtime expects, streamed or not."""
+    if not stream:
+        return json.dumps(
+            {
+                "object": "chat.completion",
+                "model": model,
+                "choices": [
+                    {
+                        "index": 0,
+                        "message": {"role": "assistant", "content": text},
+                        "finish_reason": "stop",
+                    }
+                ],
+            }
+        ).encode()
+    chunk = {
+        "object": "chat.completion.chunk",
+        "model": model,
+        "choices": [
+            {"index": 0, "delta": {"role": "assistant", "content": text}, "finish_reason": "stop"}
+        ],
+    }
+    return f"data: {json.dumps(chunk)}\n\ndata: [DONE]\n\n".encode()
+
+
+async def _ask(client: httpx.AsyncClient, url: str, out: dict, headers: dict):
+    """Open the upstream answer and read it until it shows text, a tool call or how it ended,
+    so a refused prompt can be caught before anything reaches the page. Returns the open
+    response (None if the provider didn't answer), the bytes read so far, the reader to go on
+    with and the tally."""
+    tally = _Tally()
+    try:
+        upstream = await client.send(
+            client.build_request("POST", url, json=out, headers=headers), stream=True
+        )
+    except httpx.HTTPError:
+        return None, b"", _nothing(), tally
+    if upstream.status_code >= 400:
+        await upstream.aread()
+        return upstream, b"", _nothing(), tally
+    head = b""
+    if not out.get("stream"):
+        head = await upstream.aread()
+        tally.feed(head)
+        return upstream, head, _nothing(), tally
+    rest = upstream.aiter_bytes()  # one reader: the relay carries on from where this stops
+    try:
+        async for chunk in rest:
+            head += chunk
+            tally.feed(chunk)
+            if tally.chars or tally.tools or tally.finish:
+                break
+    except httpx.HTTPError:
+        await upstream.aclose()
+        return None, b"", _nothing(), tally
+    return upstream, head, rest, tally
+
+
+async def _nothing():
+    return
+    yield b""

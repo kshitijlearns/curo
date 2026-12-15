@@ -658,3 +658,53 @@ def test_the_model_proxy_warns_when_an_answer_comes_back_empty(caplog):
     rec = caplog.records[-1]
     assert rec.levelno == logging.WARNING
     assert "finish=length text_chars=0 tool_calls=0 tokens in=900 out=0" in rec.getMessage()
+
+
+def test_the_model_proxy_retries_a_refused_prompt_once_then_says_so(db, monkeypatch):
+    import json
+
+    import httpx
+
+    from curo.config import get_settings
+    from curo.redis_client import get_redis
+    from curo.routes import llm_proxy
+
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    get_settings.cache_clear()
+    for key in get_redis().scan_iter("llm:*"):
+        get_redis().delete(key)
+    asked = []
+    blocks = {"gemini-3.8-flash"}
+    refused_sse = (
+        b'data: {"choices":[{"delta":{},"finish_reason":"content_filter: PROHIBITED_CONTENT"}]}'
+        b"\n\ndata: [DONE]\n\n"
+    )
+    answer_sse = b'data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'
+
+    def upstream(request: httpx.Request) -> httpx.Response:  # FAKE Gemini
+        model = json.loads(request.content)["model"]
+        asked.append(model)
+        content = refused_sse if model in blocks else answer_sse
+        return httpx.Response(200, headers={"content-type": "text/event-stream"}, content=content)
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(
+        llm_proxy.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(upstream))
+    )
+    body = {"model": "gemini-3.8-flash", "messages": [{"role": "user", "content": "x"}]}
+    try:
+        c = TestClient(create_app())
+        r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
+        assert r.status_code == 200 and b'"ok"' in r.content
+        assert asked == ["gemini-3.8-flash", "gemini-2.5-flash"]
+
+        blocks.add("gemini-2.5-flash")
+        asked.clear()
+        r = c.post("/v1/llm/chat/completions", json={**body, "stream": True})
+        assert r.status_code == 200 and b"safety filter" in r.content and b"[DONE]" in r.content
+        assert asked == ["gemini-3.8-flash", "gemini-2.5-flash"]
+        r = c.post("/v1/llm/chat/completions", json=body)  # not streamed: one JSON answer
+        msg = r.json()["choices"][0]["message"]
+        assert msg["role"] == "assistant" and "safety filter" in msg["content"]
+    finally:
+        get_settings.cache_clear()
