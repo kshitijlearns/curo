@@ -19,6 +19,30 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def tidy_redis_url(url: str) -> str:
+    """Accept the forms Upstash shows for its Redis address.
+
+    Its "redis-cli --tls -u redis://default:...@host:6379" command is reduced to the
+    URL, and --tls turns redis:// into rediss://. Quotes and spaces are dropped.
+    Anything else comes back unchanged, so a wrong value still fails loudly.
+    """
+    import shlex
+
+    url = url.strip().strip("'\"")
+    if url.startswith("redis-cli"):
+        try:
+            words = shlex.split(url)
+        except ValueError:
+            words = url.split()
+        tls = "--tls" in words
+        found = next((w for w in words if w.startswith(("redis://", "rediss://"))), "")
+        if found:
+            url = found
+            if tls and url.startswith("redis://"):
+                url = "rediss://" + url[len("redis://") :]
+    return url
+
+
 def tidy_database_url(url: str) -> str:
     """Repair a pasted Postgres URL whose password breaks URL parsing.
 
@@ -189,6 +213,11 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_is_none(cls, v):
         return None if v in ("", None) else v
+
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def _tidy_redis_url(cls, v):
+        return tidy_redis_url(v) if isinstance(v, str) else v
 
     @field_validator("database_url", mode="before")
     @classmethod

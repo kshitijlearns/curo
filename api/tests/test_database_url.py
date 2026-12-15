@@ -31,3 +31,25 @@ def test_the_local_default_still_works():
     url = "postgresql://postgres:postgres@localhost:5432/curo"
     assert tidy_database_url(url) == url
     assert tidy_database_url("  " + url + "\n") == url
+
+
+def test_upstash_redis_cli_command_becomes_a_tls_url():
+    from curo.config import tidy_redis_url
+
+    cmd = "redis-cli --tls -u redis://default:abc123@eu1-x.upstash.io:6379"
+    assert tidy_redis_url(cmd) == "rediss://default:abc123@eu1-x.upstash.io:6379"
+    assert tidy_redis_url(' "rediss://default:p@h:6379" ') == "rediss://default:p@h:6379"
+    assert tidy_redis_url("https://eu1-x.upstash.io") == "https://eu1-x.upstash.io"
+
+
+def test_a_bad_redis_url_does_not_break_the_clock(monkeypatch):
+    from curo import clock, redis_client
+    from curo.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "redis_url", "https://eu1-x.upstash.io")
+    redis_client.set_redis(None)
+    monkeypatch.setattr(clock, "_redis_down_until", 0.0)
+    try:
+        assert clock._redis() is None
+    finally:
+        redis_client.set_redis(None)

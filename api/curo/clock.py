@@ -206,8 +206,8 @@ def _redis():
         return None
     from curo.redis_client import get_redis  # local import: avoid a cycle at import time
 
-    client = get_redis()
     try:
+        client = get_redis()  # a malformed REDIS_URL raises here; treat it as Redis down
         client.ping()
         return client
     except Exception:
