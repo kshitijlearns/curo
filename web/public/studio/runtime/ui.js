@@ -539,7 +539,7 @@ export function mountApp(root, { engine, trace, manifest, connect = null }) {
       if (ev.origin) activeOrigins.add(ev.origin);
       if (ev.kind === "agent" && ev.agent) activeAgents.add(ev.agent);
       addRow(rows, ev, "▶ start");
-      if (ev.peerOrigin) breadcrumb.textContent = `${ev.origin} ▸ ${ev.peerOrigin}`;
+      if (ev.peerOrigin) breadcrumb.textContent = [ev.origin, ev.peerOrigin].filter(Boolean).join(" ▸ ");
     } else if (ev.phase === "end") {
       if (ev.kind === "agent" && ev.agent) activeAgents.delete(ev.agent);
       // Authoritative badge: derived from what the LLM endpoint actually returned.

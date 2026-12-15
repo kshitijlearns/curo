@@ -89,7 +89,7 @@ How to work:
 - If the project is blocked, tell the creator the reason and that the page's Resume button continues it.
 - Otherwise ask exactly one specialist for the stage the project is in, give it the creator's wishes, then report what it saved:
   - PROFILE: creator_intelligence builds the creator profile.
-  - DISCOVERY: trend_scout writes the trend report; once one exists, opportunity_strategist ranks opportunities.
+  - DISCOVERY: trend_scout writes the trend report; once one exists, opportunity_strategist ranks opportunities. A trend report needs no approval: after saving one, tell the creator to ask for opportunities next.
   - OPPORTUNITY_SELECTED: creative_writer writes the idea. IDEA_APPROVED: creative_writer writes the script.
   - SCRIPT_APPROVED: storyboard_artist writes the storyboard.
   - STORYBOARD_APPROVED or RECORDING: the creator records a take with the page's Record button; once a take exists, performance_coach reviews it.
