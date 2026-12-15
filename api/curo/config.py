@@ -17,6 +17,33 @@ from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def tidy_database_url(url: str) -> str:
+    """Repair a pasted Postgres URL whose password breaks URL parsing.
+
+    Supabase shows its connection string as ...:[YOUR-PASSWORD]@host, and people
+    often keep the square brackets, or have @ # / : ? in the password. Both make the
+    driver read part of the password as the host. Here the user and password are
+    taken up to the LAST @, a [ ] pair around the whole password is dropped, and
+    both are percent-encoded. A URL that already parses cleanly comes back unchanged.
+    """
+    from urllib.parse import quote, unquote
+
+    url = url.strip()
+    scheme, sep, rest = url.partition("://")
+    if not sep or "@" not in rest:
+        return url
+    userinfo, _, hostpart = rest.rpartition("@")
+    user, colon, password = userinfo.partition(":")
+    if password.startswith("[") and password.endswith("]") and len(password) > 2:
+        password = password[1:-1]
+    # unquote first so an already-encoded password is not encoded twice
+    user_q = quote(unquote(user), safe="")
+    pw_q = quote(unquote(password), safe="")
+    return f"{scheme}://{user_q}{':' + pw_q if colon else ''}@{hostpart}"
+
+
 # CURO_ENV_FILE picks a different env file; an empty value reads none (tests do this).
 ENV_FILE = os.environ.get("CURO_ENV_FILE", str(REPO_ROOT / ".env")) or None
 
@@ -162,6 +189,11 @@ class Settings(BaseSettings):
     @classmethod
     def _blank_is_none(cls, v):
         return None if v in ("", None) else v
+
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def _tidy_database_url(cls, v):
+        return tidy_database_url(v) if isinstance(v, str) else v
 
     @model_validator(mode="after")
     def _check(self) -> Settings:
