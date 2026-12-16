@@ -383,3 +383,27 @@ def test_cleanup_runs_nightly_and_the_accuracy_report_weekly(client):
         tuesday = tick(tuesday_2am)
     assert "cleanup" in monday and "accuracy_report" in monday
     assert "cleanup" in tuesday and "accuracy_report" not in tuesday
+
+
+def test_purging_a_handle_removes_every_account_that_used_it_and_the_handle(client):
+    from curo.services.purge import purge_handle
+
+    owner = onboard(client, "owner@example.com", "kavyawears")
+    guest = {"Authorization": "Bearer " + client.post("/v1/auth/anonymous").json()["access_token"]}
+    client.post("/v1/onboarding/username", json={"username": "kavyawears"}, headers=guest)
+    onboard(client, "b@example.com", "stylewithrhea")
+    creator = creator_of("kavyawears")
+
+    result = purge_handle("@KavyaWears")
+
+    assert result["creators"] >= 1 and result["email_sign_ins"] == 1
+    assert result["handle_records"] == 1
+    assert count("select 1 from auth.users where id = %s", creator["user_id"]) == 0
+    assert count("select 1 from public.creators where ig_username = %s", "kavyawears") == 0
+    assert count("select 1 from public.accounts where username = %s", "kavyawears") == 0
+    assert client.get("/v1/me", headers=owner).status_code == 401
+    # Someone else's data stays, and running it again finds nothing.
+    assert creator_of("stylewithrhea") is not None
+    assert purge_handle("kavyawears")["creators"] == 0
+    # The handle can be onboarded again from the start.
+    onboard(client, "owner.again@example.com", "kavyawears")

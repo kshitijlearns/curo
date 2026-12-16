@@ -5,7 +5,8 @@ What goes:
 - Their sign-in. Every record keyed to them goes with it (projects, ideas, scripts,
   storyboards, captions, simulations, chat, memory, opportunities, tracked creators, jobs,
   events).
-- Their uploads and the videos and covers CURO stored for their reels.
+- Their uploads, their recorded practice takes, and the videos and covers CURO stored for
+  their reels.
 - Everything CURO collected about their own public account: reels, snapshots, comments,
   DNA, embeddings, baselines, patterns, sub-clusters, comment themes.
 
@@ -62,6 +63,18 @@ def delete_creator(creator_id: UUID) -> dict[str, Any]:
                 (creator_id,),
             ).fetchall()
         ]
+        # Recordings made in the agentic studio (practice takes).
+        agentic = [
+            (settings.storage_bucket_agentic, r["audio_path"])
+            for r in conn.execute(
+                """
+                select t.audio_path from public.agentic_takes t
+                  join public.agentic_projects p on p.id = t.project_id
+                 where p.creator_id = %s and t.audio_path is not null
+                """,
+                (creator_id,),
+            ).fetchall()
+        ]
         counts = {
             "reels": conn.execute(
                 "select count(*) as n from public.reels where account_id = %s", (account_id,)
@@ -77,6 +90,7 @@ def delete_creator(creator_id: UUID) -> dict[str, Any]:
     # Files first: if this run stops part-way, the next one still finds the rows to go by.
     storage = providers.get_storage()
     files += [(videos, o.path) for o in storage.list(videos, f"uploads/{creator_id}/")]
+    files += agentic
     removed = 0
     for bucket, path in dict.fromkeys(files):
         try:

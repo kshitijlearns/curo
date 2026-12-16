@@ -46,6 +46,9 @@ from curo.services import billing
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from curo.services.purge import start_purge_from_env
+
+    start_purge_from_env()
     yield
     close_pool()
 
