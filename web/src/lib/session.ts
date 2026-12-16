@@ -63,6 +63,14 @@ export function emailRedirect(origin: string | undefined): string | undefined {
   return `${origin.replace(/\/+$/, '')}/`;
 }
 
+/** A plain reason for a failed send, so a mail limit doesn't read as a broken app. */
+export function sendCodeError(message: string): string {
+  if (/rate limit|too many/i.test(message)) {
+    return 'Too many sign-in emails went out in the last hour. Wait about an hour, then send the code again.';
+  }
+  return message;
+}
+
 /** Send the code. Returns the code itself only from the local development stub. */
 export async function sendCode(email: string): Promise<string | null> {
   if (usesSupabase) {
@@ -73,7 +81,7 @@ export async function sendCode(email: string): Promise<string | null> {
         emailRedirectTo: emailRedirect(typeof window === 'undefined' ? undefined : window.location.origin),
       },
     });
-    if (error) throw new Error(error.message);
+    if (error) throw new Error(sendCodeError(error.message));
     return null;
   }
   if (DEMO) return '123456'; // the demo signs anyone in as the demo creator
