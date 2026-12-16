@@ -30,7 +30,10 @@ export type IconName =
   | 'lines'
   | 'hash'
   | 'bolt'
-  | 'users';
+  | 'users'
+  | 'heart'
+  | 'plus'
+  | 'minus';
 
 export function Icon({
   name,
@@ -196,6 +199,21 @@ export function Icon({
           <path d="M2.5 19.5c.9-3.4 3.4-5 6.5-5s5.6 1.6 6.5 5M15.5 5.2a3.5 3.5 0 0 1 0 6.6M17.5 14.8c2 .6 3.4 2.2 4 4.7" {...s} />
         </>
       );
+      break;
+    case 'heart':
+      body = (
+        <path
+          d="M12 20s-7.5-4.6-9.2-9.3C1.7 7.4 3.8 4.5 7 4.5c2 0 3.3 1.1 5 3 1.7-1.9 3-3 5-3 3.2 0 5.3 2.9 4.2 6.2C19.5 15.4 12 20 12 20z"
+          {...s}
+          fill={filled ? color : 'none'}
+        />
+      );
+      break;
+    case 'plus':
+      body = <path d="M12 5v14M5 12h14" {...s} />;
+      break;
+    case 'minus':
+      body = <path d="M5 12h14" {...s} />;
       break;
     case 'user':
       body = (

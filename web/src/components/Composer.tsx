@@ -16,7 +16,7 @@ export function Composer({
   busy?: boolean;
   onSend: (text: string) => void;
   onNotice: (text: string) => void;
-  /** v2.2: the persona row listens while there's text in the box. */
+  /** Told whether there's text in the box. */
   onTyping?: (typing: boolean) => void;
 }) {
   const [text, setText] = useState('');

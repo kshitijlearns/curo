@@ -55,22 +55,40 @@ export function Section({
   );
 }
 
-export function Carousel({ children, label }: { children: React.ReactNode; label: string }) {
+export function Carousel({
+  children,
+  label,
+  className = '',
+  onPage,
+}: {
+  children: React.ReactNode;
+  label: string;
+  className?: string;
+  /** Told which card is in front (the Storyboard shows that frame's words under the row). */
+  onPage?: (i: number) => void;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(0);
   const items = Children.toArray(children);
+  const pageRef = useRef(onPage);
+  pageRef.current = onPage;
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const on = () => {
       const kids = Array.from(el.children) as HTMLElement[];
+      if (!kids.length) return;
+      const origin = kids[0].offsetLeft;
       const x = el.scrollLeft;
       let best = 0;
       kids.forEach((k, i) => {
-        if (Math.abs(k.offsetLeft - el.offsetLeft - 16 - x) < Math.abs(kids[best].offsetLeft - el.offsetLeft - 16 - x)) best = i;
+        if (Math.abs(k.offsetLeft - origin - x) < Math.abs(kids[best].offsetLeft - origin - x)) best = i;
       });
-      setPage(best);
+      setPage((p) => {
+        if (p !== best) pageRef.current?.(best);
+        return best;
+      });
     };
     el.addEventListener('scroll', on, { passive: true });
     return () => el.removeEventListener('scroll', on);
@@ -78,15 +96,15 @@ export function Carousel({ children, label }: { children: React.ReactNode; label
 
   const go = (i: number) => {
     const el = ref.current;
-    const kid = el?.children[i] as HTMLElement | undefined;
-    if (el && kid) el.scrollTo({ left: kid.offsetLeft - el.offsetLeft - 16, behavior: 'smooth' });
+    const kids = el ? (Array.from(el.children) as HTMLElement[]) : [];
+    if (el && kids[i]) el.scrollTo({ left: kids[i].offsetLeft - kids[0].offsetLeft, behavior: 'smooth' });
   };
 
   return (
     <>
       <div
         ref={ref}
-        className="carousel"
+        className={`carousel ${className}`}
         role="region"
         aria-roledescription="carousel"
         aria-label={label}

@@ -4,52 +4,33 @@
  * column on desktop), segmented progress bars, tap right / left, press and hold to pause, ← →
  * and space, swipe down or ✕ to close. Slides auto-advance (6 s, 8 s for longer ones); with
  * reduced motion there's no auto-advance and no count-up. "ⓘ How we got this" shows the facts
- * and formula. Purple scenes, drifting blobs, stickers, and the creator's persona orbs all the
- * way through: one peeks in from the corner of every slide with a small reaction.
+ * and formula. Soft scenes, drifting blobs and stickers all the way through.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { Icon } from './Icon';
-import { PersonaAvatar } from './PersonaAvatar';
 import { apiText, type S } from '@/lib/api';
-import type { Mood, PersonaColor } from '@/lib/avatar';
 
-// The slide's stored background name → a colour-block scene (v3). Dark scenes carry white text;
-// the scene names are kept from v2.3: deep = ink, violet = violet, lilac = lemon, mist = sky,
-// rose = pink.
+// The slide's stored background name → a scene in the design system (v4). Dark scenes carry
+// white text; the scene names are kept from v2.3: deep = navy, violet = coral, lilac = lavender,
+// mist = off-white, rose = peach.
 const SCENES: Record<string, Scene> = { lavender: 'lilac', pink: 'rose', ink: 'deep', gray: 'violet', white: 'mist' };
 type Scene = 'deep' | 'violet' | 'lilac' | 'mist' | 'rose';
-// A persona's own slide takes its colour (lib/palette.ts PERSONA_BLOCK).
-const PERSONA_SCENES: Record<string, Scene> = { blue: 'mist', lavender: 'violet', pink: 'rose', ink: 'deep' };
-const PALETTE = ['#FFFFFF', '#FFD449', '#CDEA6A', '#FFB5E3', '#A6D5FF'];
+const PALETTE = ['#FFFFFF', '#FF7954', '#FBE4DC', '#E5E5F9', '#D8D7F6'];
 
 function sceneOf(slide: S['RecapSlide']): Scene {
   const id = slide.slide_id;
-  if (id === 'creator_type' || id === 'followers_intro' || id === 'followers_summary') return 'deep';
-  if (id.startsWith('persona_')) return PERSONA_SCENES[(slide.facts as { color?: string }).color ?? ''] ?? 'violet';
+  if (id === 'creator_type') return 'deep';
   return SCENES[slide.visual.bg] ?? 'lilac';
 }
 
-// What a follower says from the corner of a slide. Reactions only: no numbers, no claims.
-const CHEERS: Record<string, string> = {
-  intro: 'Psst. We made you something.',
-  posting: 'Look at you go!',
-  streak: 'Okay, consistency!',
-  views_total: 'That’s a lot of eyes.',
-  beyond_followers: 'New faces showed up!',
-  top_reel: 'This one. Yes.',
-  most_talked: 'Everyone had opinions.',
-  most_shared: 'Straight to the group chat.',
-  growth: 'The crew is growing!',
-  vs_last_month: 'Look at that shift.',
-  audience_voice: 'Recognise this?',
-  language_mix: 'We speak your language.',
-  best_time: 'Prime scrolling hours.',
-  superpower: 'This is your thing.',
-  top_topic: 'More of this, please.',
-  creator_type: 'Called it.',
-};
+/** The slides CURO shows. Follower Personas are gone (D251): slides about them are skipped,
+ *  even in recaps made before they were. Home and /recap open slides by their place here. */
+const PERSONA_SLIDES = /^(followers_intro|followers_summary|followers_shift|persona_\d+)$/;
+export function recapSlides(recap: S['Recap']): S['RecapSlide'][] {
+  return (recap.slides ?? []).filter((x) => !PERSONA_SLIDES.test(x.slide_id));
+}
 
 function useReducedMotion() {
   const [reduced, setReduced] = useState(false);
@@ -107,30 +88,9 @@ function Confetti() {
 
 type Slide = S['RecapSlide'];
 
-// v2.2: "Meet your followers".
-type PersonaFact = { id: string; name: string; short_name: string; share_pct: number; color: PersonaColor; avatar_seed: number };
-const PERSONA_LABEL = 'Built from your public comments. Personas are summaries, not real people.';
-const EARLY_GUESS = 'Early guess: gets sharper as people comment';
-
-/** An intro avatar: floats in after the ones before it, neutral, then turns to love. */
-function FloatIn({ p, index, reduced }: { p: PersonaFact; index: number; reduced: boolean }) {
-  const [mood, setMood] = useState<Mood>(reduced ? 'love' : 'neutral');
-  useEffect(() => {
-    if (reduced) return;
-    const t = window.setTimeout(() => setMood('love'), 700 + index * 450);
-    return () => window.clearTimeout(t);
-  }, [index, reduced]);
-  return (
-    <div className="float-in" style={{ animationDelay: reduced ? '0s' : `${index * 450}ms` }}>
-      <PersonaAvatar seed={p.avatar_seed} color={p.color} mood={mood} size={92} name={p.name} share={p.share_pct / 100} animated={!reduced} />
-      <span className="small">{p.short_name}</span>
-    </div>
-  );
-}
-
 /** Stars and rings scattered around a slide; they move with the slide number. */
 function Stickers({ index, dark }: { index: number; dark: boolean }) {
-  const fill = dark ? '#CDEA6A' : '#141414';
+  const fill = dark ? '#FF7954' : '#151C30';
   const spots = [
     { left: `${8 + (index * 13) % 22}%`, top: `${13 + (index * 7) % 8}%`, size: 26 },
     { right: `${6 + (index * 11) % 18}%`, top: `${20 + (index * 5) % 10}%`, size: 18 },
@@ -151,31 +111,17 @@ function Stickers({ index, dark }: { index: number; dark: boolean }) {
   );
 }
 
-function Crew({ crew, reduced, size = 56 }: { crew: PersonaFact[]; reduced: boolean; size?: number }) {
-  return (
-    <div className="row" style={{ gap: 10 }} aria-hidden="true">
-      {crew.map((p, k) => (
-        <span key={p.id} className="float-in" style={{ animationDelay: reduced ? '0s' : `${k * 120}ms` }}>
-          <PersonaAvatar seed={p.avatar_seed} color={p.color} mood="love" size={size} decorative animated={!reduced} />
-        </span>
-      ))}
-    </div>
-  );
-}
-
 function Body({
   slide,
   recap,
   reduced,
   accent,
-  crew,
   onClose,
 }: {
   slide: Slide;
   recap: S['Recap'];
   reduced: boolean;
   accent: string;
-  crew: PersonaFact[];
   onClose: () => void;
 }) {
   const f = slide.facts as Record<string, any>;
@@ -186,7 +132,6 @@ function Body({
     case 'intro':
       return (
         <>
-          {crew.length ? <Crew crew={crew} reduced={reduced} size={64} /> : null}
           <h2 style={{ fontSize: 46 }}>{copy.headline}</h2>
           {sub}
         </>
@@ -303,11 +248,11 @@ function Body({
           <span className="big" style={{ fontSize: 52 }}>
             {recap.creator_level ?? 'A creator'}
           </span>
-          <span className="big" style={{ fontSize: 40, color: '#CDEA6A', animationDelay: reduced ? '0s' : '280ms' }}>
+          <span className="big" style={{ fontSize: 40, color: '#FF7954', animationDelay: reduced ? '0s' : '280ms' }}>
             {recap.archetype}
           </span>
           {recap.level_modifier ? (
-            <span className="pill" style={{ alignSelf: 'flex-start', background: '#FFFFFF', color: '#141414' }}>
+            <span className="pill" style={{ alignSelf: 'flex-start', background: '#FFFFFF', color: '#151C30' }}>
               {recap.level_modifier}
             </span>
           ) : null}
@@ -316,95 +261,11 @@ function Body({
           {recap.archetype_runner_up ? <p className="note">With a dash of {recap.archetype_runner_up}.</p> : null}
         </>
       );
-    case 'followers_intro':
-      return (
-        <>
-          <h2 style={{ fontSize: 44 }}>{copy.headline}</h2>
-          <p className="sub">Now meet the people who watch you.</p>
-          <div className="persona-float" aria-label="Your four follower personas">
-            {(f.personas as PersonaFact[]).map((p, k) => (
-              <FloatIn key={p.id} p={p} index={k} reduced={reduced} />
-            ))}
-          </div>
-          {f.early_guess ? <p className="note">{EARLY_GUESS}</p> : null}
-        </>
-      );
-    case 'persona_1':
-    case 'persona_2':
-    case 'persona_3':
-    case 'persona_4':
-      return (
-        <>
-          <div className="persona-stage">
-            <PersonaAvatar seed={f.avatar_seed} color={f.color} mood="love" size={210} name={f.name} share={f.share_pct / 100} animated={!reduced} />
-            <div className="share-sticker">
-              <b>{f.share_pct}%</b>
-              <span>of comments</span>
-            </div>
-          </div>
-          <span className="big" style={{ fontSize: 40, lineHeight: 1.05 }}>
-            {f.name}
-          </span>
-          <p className="sub">{f.tagline}</p>
-          {(f.comes_for as string[])?.length ? (
-            <div className="chip-row" aria-label="Comes for">
-              {(f.comes_for as string[]).map((c) => (
-                <span key={c}>{c}</span>
-              ))}
-            </div>
-          ) : null}
-          <blockquote className="story-thought">“{f.thought}”</blockquote>
-          {f.early_guess ? <p className="note">{EARLY_GUESS}</p> : null}
-        </>
-      );
-    case 'followers_summary':
-      return (
-        <>
-          <h2>{copy.headline}</h2>
-          <div className="persona-grid" style={{ position: 'relative', zIndex: 3, pointerEvents: 'auto' }}>
-            {(f.personas as PersonaFact[]).map((p) => (
-              <button
-                key={p.id}
-                onClick={() => {
-                  // Its detail sheet opens on Home once the recap closes.
-                  try {
-                    sessionStorage.setItem('curo.openPersona', p.id);
-                  } catch {
-                    /* private mode */
-                  }
-                  onClose();
-                }}
-                aria-label={`${p.name}, ${p.share_pct}% of your comments. Open after the recap`}
-              >
-                <PersonaAvatar seed={p.avatar_seed} color={p.color} mood="like" size={76} decorative animated={!reduced} />
-                <span className="small" style={{ fontWeight: 600 }}>
-                  {p.short_name}
-                </span>
-                <b>{p.share_pct}%</b>
-              </button>
-            ))}
-          </div>
-          {sub}
-        </>
-      );
-    case 'followers_shift':
-      return (
-        <>
-          <PersonaAvatar seed={f.avatar_seed} color={f.color} mood="like" size={96} decorative animated={!reduced} />
-          {head}
-          {(f.display as string[]).map((d) => (
-            <p key={d} className="sub">
-              {d}
-            </p>
-          ))}
-        </>
-      );
     case 'share_card':
       return <ShareCard recap={recap} />;
     case 'next_up':
       return (
         <>
-          {crew.length ? <Crew crew={crew} reduced={reduced} /> : null}
           {head}
           {sub}
           <button className="btn block" style={{ height: 56, fontSize: 18, position: 'relative', zIndex: 3, pointerEvents: 'auto' }} onClick={onClose}>
@@ -507,12 +368,8 @@ export function StoryPlayer({
   onClose: () => void;
   onSeen?: () => void;
 }) {
-  const slides = recap.slides ?? [];
+  const slides = useMemo(() => recapSlides(recap), [recap]);
   const reduced = useReducedMotion();
-  const crew = useMemo(
-    () => ((slides.find((x) => x.slide_id === 'followers_intro')?.facts as { personas?: PersonaFact[] })?.personas ?? []) as PersonaFact[],
-    [slides],
-  );
   const [i, setI] = useState(Math.min(Math.max(0, start), Math.max(0, slides.length - 1)));
   const [progress, setProgress] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -598,9 +455,7 @@ export function StoryPlayer({
   if (!mounted || !slide) return null;
   const scene = sceneOf(slide);
   const dark = scene === 'deep' || scene === 'violet';
-  const accent = dark ? '#CDEA6A' : '#141414';
-  const cheer = CHEERS[slide.slide_id];
-  const friend = crew.length ? crew[i % crew.length] : null;
+  const accent = dark ? '#FF7954' : '#151C30';
   const f = slide.facts as Record<string, any>;
 
   const down = (e: React.PointerEvent) => {
@@ -663,21 +518,14 @@ export function StoryPlayer({
           aria-hidden="true"
         />
         <div className="story-body" key={`body-${i}`} aria-live="polite" style={{ pointerEvents: 'none' }}>
-          <Body slide={slide} recap={recap} reduced={reduced} accent={accent} crew={crew} onClose={onClose} />
+          <Body slide={slide} recap={recap} reduced={reduced} accent={accent} onClose={onClose} />
         </div>
-        {friend && cheer ? (
-          <div className="cameo" key={`cameo-${i}`} aria-hidden="true">
-            <span className="say">{cheer}</span>
-            <PersonaAvatar seed={friend.avatar_seed} color={friend.color} mood={i % 2 ? 'love' : 'like'} size={68} decorative animated={!reduced} />
-          </div>
-        ) : null}
         <div className="story-foot">
           {slide.slide_id !== 'share_card' && slide.slide_id !== 'next_up' ? (
             <button className="story-how" onClick={() => setHow(true)}>
               ⓘ How we got this
             </button>
           ) : null}
-          {crew.length ? <p>{PERSONA_LABEL}</p> : null}
         </div>
         <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, display: 'flex', justifyContent: 'center', gap: 8, paddingBottom: 6, zIndex: 3 }}>
           <button className="sr-only" onClick={back}>

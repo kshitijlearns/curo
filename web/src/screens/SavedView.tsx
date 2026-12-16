@@ -29,7 +29,7 @@ export function SavedView() {
           <Icon name="bookmark" size={18} strokeWidth={2} /> Opportunities <b>{opportunities.length}</b>
         </button>
       </div>
-      <div className={`panel-block ${which === 'drafts' ? 'sky' : 'lime'}`}>
+      <div className={`panel-block ${which === 'drafts' ? 'lavender' : 'peach'}`}>
         {which === 'drafts' ? (
           drafts.length === 0 ? (
             <Empty icon="film" text="Drafts you save in Studio land here." />

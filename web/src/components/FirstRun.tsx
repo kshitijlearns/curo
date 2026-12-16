@@ -1,7 +1,6 @@
 'use client';
 /** First-run pieces (v2.1): the live progress strip and the onboarding illustrations. */
 import { Icon } from './Icon';
-import { PersonaAvatar } from './PersonaAvatar';
 import type { S } from '@/lib/api';
 
 /** What the backend is doing right now, from the onboarding job and the recap. */
@@ -27,27 +26,28 @@ export function ProgressStrip({ status }: { status: S['OnboardingStatus'] | unde
   );
 }
 
-// The first-run art (v2.3): the same glowing orbs the app is built around.
-const CREW = [
-  { seed: 20271, color: 'blue', size: 118, x: 50, y: 48 },
-  { seed: 41203, color: 'lavender', size: 76, x: 16, y: 70 },
-  { seed: 7719, color: 'pink', size: 66, x: 84, y: 64 },
-  { seed: 93311, color: 'ink', size: 48, x: 30, y: 16 },
-] as const;
-
-/** Card 1 and the first screen: four followers floating on a curve. */
+/** Card 1 and the first screen: an opportunity card with its score ring and heart, as on Home. */
 export function ArtHome() {
+  const r = 34;
+  const c = 2 * Math.PI * r;
   return (
-    <div className="orb-stage" style={{ width: '100%', height: '100%' }} role="img" aria-label="Your four follower groups">
-      <svg className="curve" viewBox="0 0 400 196" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M-6 150 C 70 96, 120 40, 200 84 S 330 150, 410 92" fill="none" stroke="#7B5CFA" strokeOpacity={0.45} strokeWidth={1.5} strokeDasharray="2 7" strokeLinecap="round" />
-      </svg>
-      {CREW.map((c) => (
-        <div key={c.seed} className="orb" style={{ left: `${c.x}%`, top: `${c.y}%` }}>
-          <PersonaAvatar seed={c.seed} color={c.color} mood="like" size={c.size} decorative />
-        </div>
-      ))}
-    </div>
+    <svg viewBox="0 0 300 200" width="100%" height="100%" role="img" aria-label="An opportunity area with its score">
+      <rect x="40" y="34" width="190" height="146" rx="24" fill="#E5E5F9" />
+      <rect x="250" y="50" width="60" height="114" rx="22" fill="#FBE4DC" />
+      <rect x="60" y="70" width="44" height="16" rx="8" fill="#D8D7F6" />
+      <rect x="60" y="98" width="96" height="12" rx="6" fill="#151C30" />
+      <rect x="60" y="116" width="70" height="12" rx="6" fill="#151C30" />
+      <rect x="60" y="140" width="110" height="7" rx="3.5" fill="#B9B6EC" />
+      <rect x="60" y="153" width="90" height="7" rx="3.5" fill="#B9B6EC" />
+      <circle cx="58" cy="36" r="18" fill="#FF7954" />
+      <path d="M58 44s-7-4.3-8.6-8.7c-1-3.1 1-5.8 4-5.8 1.9 0 3.1 1 4.6 2.8 1.6-1.8 2.8-2.8 4.7-2.8 3 0 5 2.7 3.9 5.8C65 39.7 58 44 58 44z" fill="#FFFFFF" />
+      <circle cx="218" cy="92" r="42" fill="#FFFFFF" />
+      <circle cx="218" cy="92" r={r} fill="none" stroke="#EDEDF2" strokeWidth="7" />
+      <circle cx="218" cy="92" r={r} fill="none" stroke="#FF7954" strokeWidth="7" strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * 0.3} transform="rotate(-90 218 92)" />
+      <text x="218" y="100" textAnchor="middle" fontSize="22" fontWeight="700" fill="#151C30">
+        7/10
+      </text>
+    </svg>
   );
 }
 
@@ -76,21 +76,21 @@ export function ArtSimulator() {
   for (let r = 0; r < 4; r++) {
     for (let c = 0; c < 11; c++) {
       const on = (r * 11 + c) % 3 !== 0;
-      dots.push(<circle key={`${r}-${c}`} cx={20 + c * 26} cy={136 + r * 16} r={5.5} fill={on ? '#7B5CFA' : '#CFC2FF'} />);
+      dots.push(<circle key={`${r}-${c}`} cx={20 + c * 26} cy={136 + r * 16} r={5.5} fill={on ? '#FF7954' : '#D8D7F6'} />);
     }
   }
   return (
     <svg viewBox="0 0 300 200" width="100%" height="100%" role="img" aria-label="A reel watched by AI followers">
       <defs>
         <linearGradient id="reel" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#4B2FD1" />
-          <stop offset="1" stopColor="#7B5CFA" />
+          <stop offset="0" stopColor="#F0623C" />
+          <stop offset="1" stopColor="#FF7954" />
         </linearGradient>
       </defs>
       <rect x="116" y="8" width="68" height="110" rx="16" fill="url(#reel)" />
       <path d="M142 44 v34 l27 -17 z" fill="#FFFFFF" />
       <path d="M204 26 c 20 -6 34 4 36 18 c 2 14 -12 22 -26 20 l -10 10 l 2 -12 c -14 -8 -14 -30 -2 -36z" fill="#FFFFFF" />
-      <text x="222" y="50" textAnchor="middle" fontSize="12" fontWeight="600" fill="#141414">
+      <text x="222" y="50" textAnchor="middle" fontSize="12" fontWeight="600" fill="#151C30">
         why?
       </text>
       {dots}

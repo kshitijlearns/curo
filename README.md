@@ -7,7 +7,7 @@ where an AI audience built from your own comments watches your reel before you p
 Everything outside CURO (Apify, Gemini, Claude, Supabase, payments, Sentry/PostHog) sits
 behind an interface with a working mock, so the whole app runs on realistic fake data until
 keys arrive. See [PLAN_V2.md](PLAN_V2.md), [docs/DECISIONS.md](docs/DECISIONS.md) (v2:
-D200–D211, v2.1: D212–D222, v2.2: D223–D240, v2.3: D241–D244, v3: D245–D247) and [docs/INTEGRATION.md](docs/INTEGRATION.md).
+D200–D211, v2.1: D212–D222, v2.2: D223–D240, v2.3: D241–D244, v3: D245–D247, v4: D248–D250) and [docs/INTEGRATION.md](docs/INTEGRATION.md).
 
 ## Run it
 
@@ -42,19 +42,13 @@ fixture handle such as **@stylewithrhea**). Three cards explain Home, Idea Studi
 Simulator while a live strip shows the backend reading the profile; then your first **Creator
 Recap** plays as a story, ending with what type of creator you are and a share card. After it
 you can save the account with an email code, or choose "Maybe later". Home then shows four
-swipeable sections: What your followers think of you, your Creator Recap, Opportunity areas
-and Trending for you. A new recap arrives on the 1st of every month.
+sections: Opportunity areas, Trending for you and your Creator Recap. A new recap arrives on the 1st of every month.
 
-### Follower Personas (v2.2)
+### Follower Personas (removed)
 
-Every creator gets **4 Follower Personas**: characters that summarise the main groups of people
-commenting on their reels (k-means on comment embeddings and behaviour, profiled in code,
-written by Claude, checked for numbers and sensitive attributes). Each has a dot-cluster avatar
-that reacts (glowing purple orbs, see **`/dev/avatars`**). They're introduced in the recap ("Meet your followers"),
-get a card each at the top of Home (tap for the detail sheet and a chat), react to every Studio
-idea and draft from a row above the composer (tap one for its own take; A in the idea score is
-their share-weighted score), and the Simulator's 1,000 agents are drawn from them, with "How
-each follower group reacted". Personas are summaries, not real people.
+Follower Personas (v2.2) are no longer part of the app (D251): no persona cards on Home, no
+persona row or reactions in Studio, no "How each follower group reacted" in the Simulator and no
+persona slides in the recap. The backend still has the v2.2 code for now.
 
 ### Signing in and the demo data
 
@@ -64,10 +58,11 @@ shown on screen. For the demo creator with two weeks of history, sign in as
 new email: CURO collects its (synthetic) public reels through the mock provider exactly as
 it would a real account.
 
-The app has three tabs on a floating dark nav — **Home**, **Studio** and **Simulator** (v3,
-D245–D247) — in a colour-block look: cream paper, near-black ink and seven saturated blocks.
-On Home, a round **Account** button floats beside the nav: your profile, plan and credits,
-everything you **Saved** (drafts and opportunity areas) and the link to Settings.
+The app has three tabs on a white nav — **Home**, **Studio** and **Simulator** — in a soft,
+editorial look (v4, D248–D250): off-white paper, navy Playfair headings, lavender and peach
+cards, score rings and one coral accent. The profile button in the sticky "Curo" bar opens your
+**Account**: everything you **Saved** (drafts and opportunity areas), your plan and credits and
+the link to Settings.
 
 - **Home**: Opportunity areas (scored 10 × (0.35 fit + 0.25 audience demand + 0.25 timing +
   0.15 room left)) and **Trending for you**, a shared daily trend feed per niche ranked for

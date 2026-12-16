@@ -1,20 +1,26 @@
 'use client';
 /**
- * Studio (v3 look): from an opportunity (or the creator's own idea) to ideas, a script (a
- * timeline of coloured beats), a storyboard (a row of 9:16 frames) and a caption with at most
- * five hashtags. Every step runs as a job; Ask Curo (the Composer)
- * changes any step in plain words. A project credit includes up to 10 revisions.
+ * Studio (v4, "soft editorial", D248). Opened from the Nav it reads like a chat: type any idea and
+ * Curo scores it, then "Make this". A project goes through four steps on a
+ * stepper (the open one a coral pill with its name, the others numbered circles):
+ * 1. Ideas: lavender cards, each with its score ring over the card's edge and an arrow to pick it
+ * 2. Script: what the draft runs to, then each beat: its time in coral, what it does in italics,
+ *    and the line in a lavender box (with a highlight where Curo expects it to drive comments,
+ *    likes or shares)
+ * 3. Storyboard: a row of line-drawn frames; the one in front shows its time, shot and what to do
+ * 4. Caption: pick one, choose up to five hashtags, save the draft
+ * On steps 2–4 a fixed line above the Composer says what it's for; Ask Curo changes the step in
+ * plain words. A project credit includes up to 10 revisions.
  */
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 
 import { AskThread, useAskCuro } from '@/components/AskCuro';
-import { Arrow, Chip, ErrorNote, Loading, TopBar } from '@/components/Chrome';
-import { Icon, type IconName } from '@/components/Icon';
-import { SectionHead, WhoThisIsFor } from '@/components/Personas';
+import { Carousel } from '@/components/Carousel';
+import { Arrow, ErrorNote, Loading, Ring, SectionTitle } from '@/components/Chrome';
+import { Icon } from '@/components/Icon';
 import { api, waitForJob, type S } from '@/lib/api';
-import { useOpportunities, usePersonaReactions, useProject, useSaved } from '@/lib/hooks';
-import { blockAt, scoreBlock } from '@/lib/palette';
+import { useOpportunities, useProject, useSaved } from '@/lib/hooks';
 import { useApp } from '@/state/app';
 
 const MAX_HASHTAGS = 5;
@@ -25,24 +31,44 @@ const STEPS: { id: Step; label: string }[] = [
   { id: 'storyboard', label: 'Storyboard' },
   { id: 'caption', label: 'Caption' },
 ];
-const STEP_ICON: Record<Step, IconName> = { ideas: 'bolt', script: 'lines', storyboard: 'grid', caption: 'hash' };
-const STEP_BLOCK: Record<Step, string> = { ideas: 'violet', script: 'lemon', storyboard: 'sky', caption: 'lime' };
+
+/** The line above the Composer on each step (none on Ideas: you pick one there). */
+const HINT: Record<Step, string | undefined> = {
+  ideas: undefined,
+  script: 'Dump your script idea here if you have something on your mind.',
+  storyboard: 'Tell Curo what to change in a shot, in your own words.',
+  caption: 'Dump your caption idea if you have anything on your mind.',
+};
 
 export function StudioView() {
   const s = useApp();
   return s.projectId ? <ProjectView id={s.projectId} /> : <StudioStart />;
 }
 
-// ---------------------------------------------------------------------- start
+/** The page title, as in the design. */
+function StudioTitle() {
+  return <h1 className="page-title">Studio</h1>;
+}
+
+// ---------------------------------------------------------------------- start: a chat
+
+/** The server still explains some reasons with follower groups; those lines are hidden (D251). */
+const PERSONA_TEXT = /follower group|persona/i;
+
+type Check = { idea: string; v: S['Validation'] | null; error?: string };
 
 function StudioStart() {
   const s = useApp();
   const saved = useSaved();
   const opps = useOpportunities();
   const qc = useQueryClient();
-  const [idea, setIdea] = useState('');
+  const [checks, setChecks] = useState<Check[]>([]);
   const check = useMutation({
     mutationFn: (text: string) => api<S['Validation']>('/ideas/validate', { body: { text } }),
+    onMutate: (text) => setChecks((c) => [...c, { idea: text, v: null }]),
+    onSuccess: (v, text) => setChecks((c) => c.map((x, i) => (i === c.length - 1 && x.idea === text ? { ...x, v } : x))),
+    onError: (e, text) =>
+      setChecks((c) => c.map((x, i) => (i === c.length - 1 && x.idea === text ? { ...x, error: e instanceof Error ? e.message : 'Curo couldn’t score that.' } : x))),
   });
   const make = useMutation({
     mutationFn: (text: string) => api<S['ProjectStarted']>('/projects', { body: { idea_text: text } }),
@@ -56,129 +82,104 @@ function StudioStart() {
     s.setComposer({
       placeholder: 'Type an idea to check it',
       busy: check.isPending,
-      onSend: (t) => {
-        setIdea(t);
-        check.mutate(t);
-      },
+      onSend: (t) => check.mutate(t),
     });
     return () => s.setComposer(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [check.isPending]);
 
-  const v = check.data;
-  // The persona row shows the validated idea's reactions (computed with the verdict).
   useEffect(() => {
-    s.setPersonaTarget(v?.personas ? { projectId: null, key: `validate:${v.text}`, reactions: v.personas } : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [v]);
-  useEffect(() => () => s.setPersonaTarget(null), []); // eslint-disable-line react-hooks/exhaustive-deps
+    if (checks.length) window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+  }, [checks]);
+
+  const drafts = saved.data?.drafts ?? [];
   return (
     <>
-      <TopBar />
-      <div className="hero">
-        <span className="eyebrow">Studio</span>
-        <h1 className="display-title">
-          What are we
-          <br />
-          <span className="hl lemon">making</span> today?
-        </h1>
-      </div>
-
-      <ol className="flow" aria-label="How Studio works">
-        {STEPS.map((st, i) => (
-          <li key={st.id} className={`blk-${STEP_BLOCK[st.id]}`}>
-            <Icon name={STEP_ICON[st.id]} size={18} strokeWidth={2} />
-            <span>{st.label}</span>
-            {i < STEPS.length - 1 ? <i aria-hidden="true" /> : null}
-          </li>
-        ))}
-      </ol>
-      <p className="hint-line">
-        <Icon name="comments" size={16} strokeWidth={2} /> Type an idea below and Curo scores it with your followers.
-      </p>
-
-      {check.isPending ? <Loading text="Scoring your idea…" /> : null}
-      {check.error ? <ErrorNote error={check.error} /> : null}
-      {v ? (
-        <section className={`verdict blk-${scoreBlock(v.score)}`} aria-label="Your idea’s score">
-          <div className="row between" style={{ alignItems: 'flex-start' }}>
-            <Chip>{v.verdict}</Chip>
-            <span className="verdict-score" aria-label={`Score ${Math.round(v.score * 100)} of 100`}>
-              {Math.round(v.score * 100)}
-            </span>
-          </div>
-          <h3 className="block-title" style={{ fontSize: 24 }}>
-            {idea}
-          </h3>
-          {v.personas?.summary ? <p className="small" style={{ margin: '0 0 10px', fontWeight: 600 }}>{v.personas.summary}</p> : null}
-          <div className="stack" style={{ gap: 6 }}>
-            {v.reasons.map((r) => (
-              <div key={r.text} className="pill-row static">
-                <span className="pill-row-main">
-                  <strong className="wrap-text">{r.text}</strong>
-                  <small className="wrap-text">{r.evidence}</small>
-                </span>
-              </div>
-            ))}
-            {v.tweaks.map((t) => (
-              <div key={t.text} className="pill-row static">
-                <span className="circle sm cream" aria-hidden="true">
-                  <Icon name="bolt" size={14} strokeWidth={2} />
-                </span>
-                <span className="pill-row-main">
-                  <strong className="wrap-text">{t.text}</strong>
-                </span>
-              </div>
-            ))}
-          </div>
-          <button className="btn block ink" style={{ marginTop: 14 }} onClick={() => make.mutate(idea)} disabled={make.isPending}>
-            <Icon name="sparkle" size={16} /> Make this
-          </button>
-        </section>
-      ) : null}
+      <StudioTitle />
+      {checks.length === 0 ? (
+        <div className="chat-empty">
+          <span className="chat-empty-mark" aria-hidden="true">
+            <Icon name="studio" size={26} strokeWidth={1.8} />
+          </span>
+          <p className="chat-empty-title">
+            What’s on your <b>mind?</b>
+          </p>
+          <p className="chat-empty-text">Type any idea or thought you have below to validate it with Curo.</p>
+        </div>
+      ) : (
+        <div className="chat" aria-live="polite">
+          {checks.map((c, i) => (
+            <div key={i} className="chat-turn">
+              <div className="bubble me">{c.idea}</div>
+              {c.error ? (
+                <div className="bubble them">{c.error}</div>
+              ) : !c.v ? (
+                <div className="bubble them typing" role="status" aria-label="Scoring your idea">
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              ) : (
+                <section className="verdict" aria-label="Your idea’s score">
+                  <Ring value={Math.round(c.v.score * 10)} size={96} shadow className="verdict-ring" label={`Score ${Math.round(c.v.score * 10)} of 10`} />
+                  <span className="tag">{c.v.verdict}</span>
+                  <h3 className="verdict-title">{c.idea}</h3>
+                  <ul className="verdict-list">
+                    {c.v.reasons.map((r) => (
+                      <li key={r.text}>
+                        <strong>{r.text}</strong>
+                        {r.evidence && !PERSONA_TEXT.test(r.evidence) ? <small>{r.evidence}</small> : null}
+                      </li>
+                    ))}
+                    {c.v.tweaks.map((t) => (
+                      <li key={t.text} className="tweak">
+                        <strong>{t.text}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                  <button className="btn block" onClick={() => make.mutate(c.idea)} disabled={make.isPending}>
+                    {make.isPending ? 'Starting…' : 'Make this'} <Icon name="arrowRight" size={18} strokeWidth={2} />
+                  </button>
+                </section>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
 
       {opps.data?.length ? (
-        <>
-          <SectionHead
-            title="Start from an opportunity"
-            action={
-              <button className="see-all" onClick={() => s.nav('home')}>
-                All
-              </button>
-            }
-          />
-          <div className="mini-deck">
-            {opps.data.slice(0, 3).map((o, i) => (
+        <section aria-label="Start from an opportunity">
+          <SectionTitle title="Start from an opportunity" bold="opportunity" small />
+          <div className="rows">
+            {opps.data.slice(0, 3).map((o) => (
               <button
                 key={o.id}
-                className={`mini-card blk-${blockAt(i)}`}
+                className="list-row"
                 onClick={() => {
-                  s.openOpp(o.id);
                   s.nav('home');
+                  s.openOpp(o.id);
                 }}
               >
-                <span className="mini-score">{o.score_shown}</span>
-                <span className="pill-row-main">
-                  <small>{o.tag}</small>
+                <Ring value={o.score_shown} size={48} stroke={5} />
+                <span className="grow">
                   <strong>{o.name}</strong>
+                  <small>{o.tag}</small>
                 </span>
                 <Arrow />
               </button>
             ))}
           </div>
-        </>
+        </section>
       ) : null}
 
-      {saved.data?.drafts?.length ? (
-        <>
-          <SectionHead title="Your drafts" />
-          <div className="panel-block lemon">
-            {(saved.data.drafts ?? []).map((d) => (
-              <button key={d.id} className="pill-row" onClick={() => s.openProject(d.id)}>
-                <span className="circle sm cream" aria-hidden="true">
-                  <Icon name="film" size={16} strokeWidth={2} />
-                </span>
-                <span className="pill-row-main">
+      {drafts.length ? (
+        <section aria-label="Your drafts">
+          <SectionTitle title="Your drafts" small />
+          <div className="rows">
+            {drafts.map((d) => (
+              <button key={d.id} className="list-row" onClick={() => s.openProject(d.id)}>
+                <span className="dot" aria-hidden="true" />
+                <span className="grow">
                   <strong>{d.title}</strong>
                   {d.opportunity ? <small>{d.opportunity}</small> : null}
                 </span>
@@ -186,7 +187,7 @@ function StudioStart() {
               </button>
             ))}
           </div>
-        </>
+        </section>
       ) : null}
     </>
   );
@@ -205,20 +206,15 @@ function ProjectView({ id }: { id: string }) {
   const p = q.data;
   const current: Step = step ?? stepOf(p);
   const ask = useAskCuro({ screen: screenOf(current), projectId: id, onJobDone: refresh });
-  const [focusIdea, setFocusIdea] = useState<string | null>(null);
-  const target = personaTargetOf(p, current, focusIdea);
-
-  // The persona row reacts to what's on screen: the idea in focus, or this step's draft.
-  // A new content version is a new key, so reactions re-run once per revision.
-  useEffect(() => {
-    s.setPersonaTarget(target ? { projectId: id, key: target.key, target: target.body } : null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, target?.key]);
-  useEffect(() => () => s.setPersonaTarget(null), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    if (current === 'ideas') {
+      s.setComposer(null);
+      return;
+    }
     s.setComposer({
-      placeholder: current === 'ideas' ? 'Ask Curo for different ideas' : `Change the ${current} in your words`,
+      placeholder: `Change the ${current} in your words`,
+      hint: HINT[current],
       busy: ask.busy || !!running,
       onSend: (t) => ask.send(t),
     });
@@ -240,50 +236,49 @@ function ProjectView({ id }: { id: string }) {
     }
   };
 
+  const saveDraft = async () => {
+    await api(`/projects/${id}/save`, { body: { step: current } });
+    qc.invalidateQueries({ queryKey: ['saved'] });
+    qc.invalidateQueries({ queryKey: ['me'] });
+    s.showToast('Draft saved. Find it under your profile.');
+  };
+
   if (q.isLoading) return <Loading />;
   if (q.error || !p) return <ErrorNote error={q.error} onRetry={() => q.refetch()} />;
 
+  const idx = STEPS.findIndex((x) => x.id === current);
   return (
     <>
       <div className="row between project-top">
-        <button className="chip-btn" onClick={() => s.openProject(null)}>
-          <Icon name="back" size={16} strokeWidth={2} /> Studio
+        <button className="text-btn" onClick={() => s.openProject(null)}>
+          <Icon name="back" size={16} strokeWidth={2} /> New idea
         </button>
-        <button
-          className="chip-btn"
-          onClick={async () => {
-            await api(`/projects/${id}/save`, { body: { step: current } });
-            qc.invalidateQueries({ queryKey: ['saved'] });
-            qc.invalidateQueries({ queryKey: ['me'] });
-            s.showToast('Draft saved. Find it in your account.');
-          }}
-        >
+        <button className="text-btn" onClick={saveDraft}>
           <Icon name="bookmark" size={16} strokeWidth={2} /> Save draft
         </button>
       </div>
-      <h1 className="display-title project-title">{p.title || p.opportunity?.name || 'Your project'}</h1>
-      {p.opportunity ? (
-        <span className="chip outline" style={{ marginBottom: 14 }}>
-          <Icon name="bookmark" size={13} strokeWidth={2} /> {p.opportunity.name}
-        </span>
-      ) : null}
+      <StudioTitle />
+      <p className="project-name">
+        <i className="dot" aria-hidden="true" />
+        {p.opportunity?.name || p.title || 'Your idea'}
+      </p>
 
-      <nav className="steps" aria-label="Studio steps">
+      <nav className="stepper" aria-label="Studio steps">
         {STEPS.map((st, i) => {
-          const idx = STEPS.findIndex((x) => x.id === current);
-          const done = i < idx;
+          const on = st.id === current;
           return (
-            <button
-              key={st.id}
-              aria-current={st.id === current ? 'step' : undefined}
-              className={done ? 'done' : undefined}
-              onClick={() => setStep(st.id)}
-              disabled={!reachable(p, st.id)}
-            >
-              <span className="step-n">{done ? <Icon name="check" size={14} strokeWidth={3} /> : i + 1}</span>
-              <Icon name={STEP_ICON[st.id]} size={18} strokeWidth={2} />
-              <span className="step-label">{st.label}</span>
-            </button>
+            <span key={st.id} className="stepper-item">
+              {i > 0 ? <i className={`stepper-line${i <= idx ? ' done' : ''}`} aria-hidden="true" /> : null}
+              <button
+                aria-current={on ? 'step' : undefined}
+                aria-label={`Step ${i + 1}: ${st.label}`}
+                className={`step${on ? ' on' : i < idx ? ' done' : ''}`}
+                onClick={() => setStep(st.id)}
+                disabled={!reachable(p, st.id)}
+              >
+                {on ? st.label : i + 1}
+              </button>
+            </span>
           );
         })}
       </nav>
@@ -294,8 +289,6 @@ function ProjectView({ id }: { id: string }) {
         <IdeasStep
           p={p}
           busy={!!running}
-          focus={target?.body.target_id ?? null}
-          onFocus={setFocusIdea}
           onMore={() => run('Writing three new ideas…', 'ideas', { prompt: null })}
           onPick={async (ideaId) => {
             await api(`/projects/${id}/ideas/${ideaId}/select`, { body: {} });
@@ -337,7 +330,7 @@ function ProjectView({ id }: { id: string }) {
           busy={!!running}
           onWrite={() => run('Writing captions and hashtags…', 'captions')}
           onChange={refresh}
-          personaKey={target?.key ?? null}
+          onSave={saveDraft}
         />
       ) : null}
 
@@ -346,34 +339,14 @@ function ProjectView({ id }: { id: string }) {
   );
 }
 
-/** A step running: three bouncing dots on a dark card. */
+/** A step running: a soft card with a spinner. */
 function Working({ text }: { text: string }) {
   return (
     <div className="working" role="status">
-      <span className="loader light" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-      </span>
+      <span className="spinner" aria-hidden="true" />
       <span>{text}</span>
     </div>
   );
-}
-
-/** What the personas react to on this step, with a key that changes with each content version. */
-function personaTargetOf(p: S['Project'] | undefined, st: Step, focusIdea: string | null) {
-  if (!p) return null;
-  if (st === 'ideas') {
-    const rounds = (p.rounds ?? []) as S['IdeaRound'][];
-    const latest = rounds[rounds.length - 1];
-    const ids = (latest?.ideas ?? (p.idea ? [p.idea] : [])).map((i) => i.id);
-    const pick = (focusIdea && ids.includes(focusIdea) ? focusIdea : null) ?? p.idea?.id ?? ids[0];
-    return pick ? { key: `idea:${pick}`, body: { target_type: 'idea' as const, target_id: pick } } : null;
-  }
-  if (st === 'script' && p.script) return { key: `script:${p.script.version}`, body: { target_type: 'script' as const } };
-  if (st === 'storyboard' && p.storyboard) return { key: `storyboard:${p.storyboard.version}`, body: { target_type: 'storyboard' as const } };
-  if (st === 'caption' && p.captions) return { key: `caption:${p.captions.version}`, body: { target_type: 'caption' as const } };
-  return null;
 }
 
 function stepOf(p?: S['Project']): Step {
@@ -395,81 +368,39 @@ function screenOf(st: Step): S['ChatIn']['screen'] {
   return st === 'ideas' ? 'studio:ideas' : st === 'caption' ? 'studio:caption' : (`studio:${st}` as S['ChatIn']['screen']);
 }
 
-// ---------------------------------------------------------------------- steps
+// ---------------------------------------------------------------------- 1. ideas
 
 const SLOT = { proven: 'Proven for you', adapted: 'A trend, made yours', explore: 'Worth exploring' };
-const PART = { H: 'Your history', A: 'Audience', T: 'Trend', N: 'Novelty' } as const;
-const PART_BLOCK = { H: 'violet', A: 'pink', T: 'lime', N: 'sky' } as const;
-const IDEA_BLOCKS = ['violet', 'lemon', 'coral'] as const;
 
-function IdeasStep({
-  p,
-  busy,
-  focus,
-  onFocus,
-  onMore,
-  onPick,
-}: {
-  p: S['Project'];
-  busy: boolean;
-  focus: string | null;
-  onFocus: (id: string) => void;
-  onMore: () => void;
-  onPick: (id: string) => void;
-}) {
+function IdeasStep({ p, busy, onMore, onPick }: { p: S['Project']; busy: boolean; onMore: () => void; onPick: (id: string) => void }) {
   const rounds = p.rounds as S['IdeaRound'][];
   const latest = rounds[rounds.length - 1];
-  // A project from the creator's own idea (or a persona's "Make this") starts with that idea.
+  // A project from the creator's own idea starts with that idea.
   const shown = latest?.ideas ?? (p.idea ? [p.idea] : []);
   if (!shown.length) return busy ? null : <Working text="Curo is writing your first three ideas…" />;
   return (
     <>
-      {shown.map((idea, i) => (
-        <article key={idea.id} className={`idea-card blk-${IDEA_BLOCKS[i % 3]}${idea.selected ? ' picked' : ''}`} style={{ animationDelay: `${i * 70}ms` }}>
-          <div className="row between" style={{ alignItems: 'flex-start' }}>
-            <Chip>
-              {idea.selected ? <Icon name="check" size={13} strokeWidth={3} /> : null}
-              {idea.slot ? SLOT[idea.slot] : 'Your idea'}
-            </Chip>
-            {idea.score !== null && idea.score !== undefined ? (
-              <span className="idea-score" aria-label={`Idea score ${Math.round(idea.score * 100)} of 100`}>
-                {Math.round(idea.score * 100)}
-              </span>
-            ) : null}
-          </div>
-          <h3 className="idea-title">{idea.text}</h3>
-          <p className="idea-desc">{idea.description}</p>
-          {idea.why ? (
-            <p className="idea-why">
-              <Icon name="trend" size={14} strokeWidth={2.2} /> {idea.why}
-            </p>
-          ) : null}
-          {idea.shares ? (
-            <div className="idea-mix">
-              <div className="split-bar thin" aria-hidden="true">
-                {(Object.keys(PART) as (keyof typeof PART)[]).map((k) => (
-                  <i key={k} className={`blk-${PART_BLOCK[k]}`} style={{ flex: idea.shares![k] || 0.01 }} />
-                ))}
+      <div className="ideas">
+        {shown.map((idea, i) => {
+          const score = idea.score === null || idea.score === undefined ? null : Math.round(idea.score * 10);
+          return (
+            <article key={idea.id} className={`idea-card${idea.selected ? ' picked' : ''}`} style={{ animationDelay: `${i * 70}ms` }}>
+              <Ring value={score} size={104} className="idea-ring" label={score === null ? 'Not scored yet' : `Idea score ${score} of 10`} />
+              <div className="idea-main">
+                <span className="idea-slot">
+                  {idea.selected ? <Icon name="check" size={12} strokeWidth={3} /> : null}
+                  {idea.slot ? SLOT[idea.slot] : 'Your idea'}
+                </span>
+                <h3 className="idea-title">{idea.text}</h3>
+                <p className="idea-desc">{idea.description}</p>
               </div>
-              <div className="row wrap" style={{ gap: 10, marginTop: 6 }}>
-                {(Object.keys(PART) as (keyof typeof PART)[]).map((k) => (
-                  <span key={k} className="legend">
-                    <i className={`blk-${PART_BLOCK[k]}`} /> {PART[k]} {idea.shares![k]}%
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          <div className="row" style={{ marginTop: 14, gap: 8 }}>
-            <button className="btn ink" style={{ flex: 1 }} onClick={() => onPick(idea.id)} disabled={busy}>
-              {idea.selected ? 'Continue with this' : 'Make this one'} <Icon name="arrowRight" size={16} strokeWidth={2} />
-            </button>
-            <button className={`btn small ${focus === idea.id ? 'white' : 'clear'}`} onClick={() => onFocus(idea.id)} aria-pressed={focus === idea.id}>
-              <Icon name="users" size={16} strokeWidth={2} /> {focus === idea.id ? 'Reacting below' : 'Reactions'}
-            </button>
-          </div>
-        </article>
-      ))}
+              <button className="arrow-btn idea-go" onClick={() => onPick(idea.id)} disabled={busy} aria-label={`${idea.selected ? 'Continue with' : 'Make'}: ${idea.text}`}>
+                <Icon name="arrowRight" size={20} strokeWidth={1.8} />
+              </button>
+            </article>
+          );
+        })}
+      </div>
       <button className="btn block ghost" onClick={onMore} disabled={busy}>
         <Icon name="refresh" size={18} strokeWidth={2} /> Three different ideas
       </button>
@@ -477,7 +408,17 @@ function IdeasStep({
   );
 }
 
-const ROLE_BLOCK: Record<string, string> = { hook: 'coral', setup: 'lemon', item: 'sky', ending: 'lime', payoff: 'lime', cta: 'pink' };
+// ---------------------------------------------------------------------- 2. script
+
+/** What each kind of beat does, in a few words (the line under its time). */
+const ROLE_NOTE: Record<string, string> = {
+  hook: 'Builds curiosity about what’s coming.',
+  setup: 'Sets up the idea in one line.',
+  item: 'Shows the next look and keeps people watching.',
+  payoff: 'Pays off the hook.',
+  ending: 'Closes the reel and asks for a reply.',
+  cta: 'Tells people what to do next.',
+};
 
 function ScriptStep({
   p,
@@ -497,34 +438,20 @@ function ScriptStep({
   const sc = p.script;
   if (!sc) {
     return (
-      <button className="btn block ink big" onClick={onWrite} disabled={busy}>
-        <Icon name="lines" size={18} strokeWidth={2} /> Write the script
+      <button className="btn block" onClick={onWrite} disabled={busy}>
+        Write the script <Icon name="arrowRight" size={18} strokeWidth={2} />
       </button>
     );
   }
   const changed = sc.version > 1 ? (sc.changed_beat_ids ?? []) : [];
   return (
     <>
-      <div className="row wrap" style={{ gap: 6, marginBottom: 12 }}>
-        <span className="chip ink">
-          <Icon name="clock" size={14} strokeWidth={2} /> {Math.round(sc.seconds)}s
-        </span>
-        <span className="chip outline">{sc.words} words</span>
-        {sc.band ? <span className="chip outline">Best: {sc.band.split(',')[0]}</span> : null}
-      </div>
-      {sc.reply ? (
-        <div className="note-card">
-          <span className="circle sm white" aria-hidden="true">
-            <Icon name="sparkle" size={14} />
-          </span>
-          <p>{sc.reply}</p>
-        </div>
-      ) : null}
+      <p className="script-sum">{sc.reply || `This draft runs about ${Math.round(sc.seconds)} seconds, ${sc.words} words.`}</p>
       {editing ? (
         <>
           <textarea className="field" value={text} onChange={(e) => setText(e.target.value)} aria-label="Your script" rows={10} />
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn ink" onClick={() => (onOwn(text), setEditing(false))} disabled={!text.trim()}>
+          <div className="row" style={{ marginTop: 12 }}>
+            <button className="btn" onClick={() => (onOwn(text), setEditing(false))} disabled={!text.trim()}>
               Use my script
             </button>
             <button className="btn ghost" onClick={() => setEditing(false)}>
@@ -533,116 +460,172 @@ function ScriptStep({
           </div>
         </>
       ) : (
-        <ol className="timeline" aria-label="Script beats">
-          {sc.beats.map((b) => (
-            <li key={b.id}>
-              <span className="tl-time">{b.t.split('–')[0].trim()}</span>
-              <div className={`tl-card blk-${ROLE_BLOCK[b.role] ?? 'pink'}`}>
-                <div className="row between">
-                  <span className="tl-role">{b.role}</span>
-                  {changed.includes(b.id) ? <span className="chip white">Changed</span> : <span className="tl-range">{b.t}</span>}
+        <ol className="beats" aria-label="Script beats">
+          {sc.beats.map((b) => {
+            const note = b.note as { title?: string; desc?: string; text?: string } | null;
+            return (
+              <li key={b.id} className="beat">
+                <p className="beat-meta">
+                  <span className="beat-time">{b.t}</span>
+                  <span className="beat-sep"> · </span>
+                  <em>{ROLE_NOTE[b.role] ?? note?.desc ?? b.role}</em>
+                </p>
+                <div className="beat-line">
+                  <p>{b.text}</p>
+                  {note?.title || changed.includes(b.id) ? (
+                    <span className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+                      {note?.title ? (
+                        <mark className="beat-mark" title={note.desc}>
+                          {note.title}
+                        </mark>
+                      ) : null}
+                      {changed.includes(b.id) ? <span className="tag white">Changed</span> : null}
+                    </span>
+                  ) : null}
                 </div>
-                <p className="tl-text">{b.text}</p>
-                {b.note ? (
-                  <p className="tl-note">
-                    <Icon name="bolt" size={13} strokeWidth={2} filled /> {(b.note as { title?: string; text?: string }).title ?? (b.note as { text?: string }).text}
-                  </p>
-                ) : null}
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ol>
       )}
       {!editing ? (
-        <div className="stack">
-          <button className="btn block ink big" onClick={onNext} disabled={busy}>
+        <>
+          <button className="btn block" onClick={onNext} disabled={busy}>
             Next: storyboard <Icon name="arrowRight" size={18} strokeWidth={2} />
           </button>
-          <div className="row">
-            <button className="btn ghost small" style={{ flex: 1 }} onClick={onWrite} disabled={busy}>
-              <Icon name="refresh" size={16} strokeWidth={2} /> Write it again
+          <div className="row" style={{ justifyContent: 'center', gap: 24, marginTop: 14 }}>
+            <button className="text-btn" onClick={onWrite} disabled={busy}>
+              <Icon name="refresh" size={15} strokeWidth={2} /> Write it again
             </button>
             <button
-              className="btn ghost small"
-              style={{ flex: 1 }}
+              className="text-btn"
               onClick={() => {
                 setText(sc.beats.map((b) => b.text).join('\n'));
                 setEditing(true);
               }}
             >
-              <Icon name="lines" size={16} strokeWidth={2} /> My own words
+              <Icon name="lines" size={15} strokeWidth={2} /> My own words
             </button>
           </div>
-        </div>
+        </>
       ) : null}
     </>
   );
 }
 
-const FRAME_BLOCKS = ['coral', 'lemon', 'sky', 'lime', 'pink', 'violet'] as const;
+// ---------------------------------------------------------------------- 3. storyboard
 
-function StoryboardStep({
-  p,
-  busy,
-  onDraw,
-  onNext,
-}: {
-  p: S['Project'];
-  busy: boolean;
-  onDraw: () => void;
-  onNext: () => void;
-}) {
+function StoryboardStep({ p, busy, onDraw, onNext }: { p: S['Project']; busy: boolean; onDraw: () => void; onNext: () => void }) {
   const sb = p.storyboard;
+  const [at, setAt] = useState(0);
   if (!sb) {
     return (
-      <button className="btn block ink big" onClick={onDraw} disabled={busy}>
-        <Icon name="grid" size={18} strokeWidth={2} /> Draw the storyboard
+      <button className="btn block" onClick={onDraw} disabled={busy}>
+        Draw the storyboard <Icon name="arrowRight" size={18} strokeWidth={2} />
       </button>
     );
   }
+  const f = sb.frames[Math.min(at, sb.frames.length - 1)];
   return (
     <>
-      <div className="feas">
-        <span className="feas-score">{sb.feasibility.label}</span>
-        <span className="feas-main">
-          <strong>to shoot · {sb.frames.length} frames</strong>
-          <small>{sb.feasibility.detail}</small>
-        </span>
-      </div>
       {!sb.up_to_date ? (
-        <div className="banner blk-lemon">
+        <div className="banner" role="note">
           <span className="banner-main">
             <strong>The script changed</strong>
             <small>Redraw to match it.</small>
           </span>
-          <button className="btn small ink" onClick={onDraw} disabled={busy}>
+          <button className="btn small" onClick={onDraw} disabled={busy}>
             Redraw
           </button>
         </div>
       ) : null}
-      <div className="frames" role="list" aria-label="Storyboard frames">
-        {sb.frames.map((f, i) => (
-          <article key={f.id} role="listitem" className={`frame blk-${FRAME_BLOCKS[i % FRAME_BLOCKS.length]}`} style={{ opacity: f.stale ? 0.55 : 1 }}>
-            <div className="row between">
-              <span className="frame-n">{i + 1}</span>
-              <span className="chip white">{f.t.split('–')[0].trim()}</span>
-            </div>
-            <span className="frame-shot">{f.shot_type.replaceAll('_', ' ')}</span>
-            <p className="frame-do">{f.instruction}</p>
-            {f.onscreen_text ? <span className="frame-text">“{f.onscreen_text}”</span> : null}
-            <p className="frame-says">
-              <Icon name="mic" size={13} strokeWidth={2} /> {f.line}
-            </p>
-            {f.transition ? <span className="frame-cut">{f.transition} →</span> : null}
-          </article>
+      {f ? (
+        <div className="row between frame-head">
+          <span className="time-pill">{f.t}</span>
+          <span className="frame-shot">{f.shot_type.replaceAll('_', ' ').replace(/\s*·\s*/g, '  •  ')}</span>
+        </div>
+      ) : null}
+      <Carousel label="Storyboard frames" className="frames" onPage={setAt}>
+        {sb.frames.map((fr, i) => (
+          <figure key={fr.id} className="frame" style={{ opacity: fr.stale ? 0.55 : 1 }} aria-label={`Frame ${i + 1}, ${fr.t}: ${fr.instruction}`}>
+            <FrameSketch shot={fr.shot_type} seed={i} />
+            {fr.onscreen_text ? <figcaption className="frame-text">{fr.onscreen_text}</figcaption> : null}
+          </figure>
         ))}
-      </div>
-      <button className="btn block ink big" onClick={onNext} disabled={busy}>
+      </Carousel>
+      {f ? (
+        <div className="frame-words" aria-live="polite">
+          <p className="frame-do">{f.instruction}</p>
+          <p className="frame-says">
+            <Icon name="mic" size={14} strokeWidth={2} /> “{f.line}”
+          </p>
+          {f.transition ? <p className="frame-cut">Then: {f.transition.toLowerCase()}</p> : null}
+        </div>
+      ) : null}
+      <p className="small muted" style={{ margin: '0 0 16px' }}>
+        {sb.feasibility.label} to shoot · {sb.frames.length} frames. {sb.feasibility.detail}
+      </p>
+      <button className="btn block" onClick={onNext} disabled={busy}>
         Next: caption <Icon name="arrowRight" size={18} strokeWidth={2} />
       </button>
     </>
   );
 }
+
+/** A line drawing for a frame, by shot: a close-up of hands and fabric, a face to camera, or a
+ *  full-length figure. Navy strokes on white, like a storyboard sketch. */
+function FrameSketch({ shot, seed }: { shot: string; seed: number }) {
+  const k = shot.toLowerCase();
+  const kind = k.includes('close') ? 'close' : k.includes('full') || k.includes('wide') ? 'full' : 'mid';
+  const st = { fill: 'none', stroke: 'var(--navy)', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+  const thin = { ...st, strokeWidth: 1.3 };
+  const flip = seed % 2 ? 'translate(320 0) scale(-1 1)' : undefined;
+  return (
+    <svg viewBox="0 0 320 210" className="sketch" aria-hidden="true">
+      <g transform={flip}>
+        {kind === 'close' ? (
+          <>
+            {/* close on a face in profile, hair falling past it, a hand raising the outfit */}
+            <path d="M150 0c-6 30-4 52 4 70" {...thin} />
+            <path d="M176 0c-12 26-18 44-16 64 2 14 10 22 10 32 0 6-6 8-6 14 0 4 6 4 6 8s-4 6-2 10c3 5 10 4 12 10 2 8-4 14 2 20 8 8 26 4 38 0" {...st} />
+            <path d="M182 120c6 22 8 50 4 90" {...st} />
+            <path d="M176 0c30 6 52 26 60 60 6 26 4 60 0 96M200 0c26 14 44 40 50 80 4 32 2 80-2 130M226 0c20 22 34 56 38 100 2 40 0 76-4 110M250 0c14 20 24 50 28 90 4 44 2 84-2 120" {...thin} />
+            <path d="M168 58c6-4 14-4 18 0" {...thin} />
+            <path d="M172 66c4 2 8 2 12 0" {...thin} />
+            <path d="M36 210c10-34 30-62 60-80 18-11 36-14 50-10" {...st} />
+            <path d="M96 130c-2-14 6-26 18-30 10-3 20 2 22 10M136 110c6-8 16-8 22-2" {...st} />
+            <path d="M60 60c20 16 30 40 34 70M40 74c18 14 26 34 30 58" {...thin} />
+          </>
+        ) : kind === 'full' ? (
+          <>
+            {/* a full-length figure on a mark, the tripod's frame */}
+            <path d="M20 196h280" {...thin} strokeDasharray="4 6" />
+            <circle cx={160} cy={42} r={16} {...st} />
+            <path d="M150 34c4-12 18-14 24-4 4 8 0 18-6 22" {...thin} />
+            <path d="M160 58v12M138 74c14-6 30-6 44 0l6 50-10 2M138 74l-6 50 10 2" {...st} />
+            <path d="M132 124c-6 24-14 46-20 68h96c-6-22-14-44-20-68" {...st} />
+            <path d="M126 150c22 6 46 6 68 0M120 172c26 6 54 6 80 0" {...thin} />
+            <path d="M60 60v120M60 60l-14 132M60 60l14 132" {...thin} />
+            <rect x={50} y={46} width={22} height={14} rx={3} {...thin} />
+          </>
+        ) : (
+          <>
+            {/* head and shoulders, talking to camera */}
+            <path d="M112 210c4-40 22-62 48-70M208 210c-4-40-22-62-48-70" {...st} />
+            <path d="M126 82c0-34 16-54 38-54s38 20 38 54c0 30-16 52-38 52s-38-22-38-52z" {...st} />
+            <path d="M126 76c10-2 30-12 40-30 8 16 24 26 38 28" {...st} />
+            <path d="M150 86h8M172 86h8M162 96v12h-4M152 116c6 4 14 4 20 0" {...thin} />
+            <path d="M120 70c-10 30-8 70 4 100M208 70c10 30 8 70-4 100" {...thin} />
+            <path d="M262 40c10 10 10 26 0 36M274 30c16 16 16 40 0 56" {...thin} />
+          </>
+        )}
+      </g>
+      <rect x={1} y={1} width={318} height={208} rx={14} fill="none" stroke="var(--navy)" strokeWidth={1.6} />
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------------- 4. caption
 
 const JOB_ICON = { comments: 'comments', likes: 'likes', shares: 'shares', saves: 'bookmark' } as const;
 
@@ -651,31 +634,30 @@ function CaptionStep({
   busy,
   onWrite,
   onChange,
-  personaKey,
+  onSave,
 }: {
   p: S['Project'];
   busy: boolean;
   onWrite: () => void;
   onChange: () => void;
-  personaKey: string | null;
+  onSave: () => void;
 }) {
   const s = useApp();
-  const who = usePersonaReactions(p.id, personaKey, { target_type: 'caption' });
   const c = p.captions;
   const [tags, setTags] = useState<string[]>(c?.hashtags ?? []);
   useEffect(() => setTags(c?.hashtags ?? []), [c?.hashtags]);
   const candidates = useMemo(() => c?.candidates ?? [], [c]);
   if (!c) {
     return (
-      <button className="btn block ink big" onClick={onWrite} disabled={busy}>
-        <Icon name="hash" size={18} strokeWidth={2} /> Write captions and hashtags
+      <button className="btn block" onClick={onWrite} disabled={busy}>
+        Write captions and hashtags <Icon name="arrowRight" size={18} strokeWidth={2} />
       </button>
     );
   }
   const toggle = async (tag: string) => {
     const next = tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
     if (next.length > MAX_HASHTAGS) {
-      s.showToast('Instagram allows five hashtags. Remove one first.');
+      s.showToast('You can pick five hashtags. Remove one first.');
       return;
     }
     setTags(next);
@@ -688,68 +670,62 @@ function CaptionStep({
   };
   return (
     <>
-      <h2 className="section-label">Pick a caption</h2>
-      {c.options.map((o, i) => {
-        const on = c.chosen === i;
-        return (
-          <button
-            key={i}
-            className={`caption-card${on ? ' on' : ''}`}
-            onClick={async () => {
-              await api(`/projects/${p.id}/caption`, { method: 'PUT', body: { chosen: i } });
-              onChange();
-            }}
-            aria-pressed={on}
-          >
-            <div className="row between">
-              <span className="chip ink">
-                <Icon name={JOB_ICON[o.job as keyof typeof JOB_ICON] ?? 'sparkle'} size={13} strokeWidth={2} /> For {o.job}
+      <SectionTitle title="Pick a caption" bold="caption" small />
+      <div className="stack">
+        {c.options.map((o, i) => {
+          const on = c.chosen === i;
+          return (
+            <button
+              key={i}
+              className={`caption-card${on ? ' on' : ''}`}
+              onClick={async () => {
+                await api(`/projects/${p.id}/caption`, { method: 'PUT', body: { chosen: i } });
+                onChange();
+              }}
+              aria-pressed={on}
+            >
+              <span className="row between">
+                <span className="tag">
+                  <Icon name={JOB_ICON[o.job as keyof typeof JOB_ICON] ?? 'sparkle'} size={13} strokeWidth={2} /> For {o.job}
+                </span>
+                <span className={`radio${on ? ' on' : ''}`} aria-hidden="true">
+                  {on ? <Icon name="check" size={14} strokeWidth={3} /> : null}
+                </span>
               </span>
-              <span className={`radio${on ? ' on' : ''}`} aria-hidden="true">
-                {on ? <Icon name="check" size={14} strokeWidth={3} /> : null}
-              </span>
-            </div>
-            <p className="caption-text">{o.text}</p>
-            <p className="caption-why">{o.why}</p>
-          </button>
-        );
-      })}
-      <div className="section-head" style={{ marginTop: 22 }}>
-        <h2>Hashtags</h2>
-        <span className="tag-count" aria-label={`${tags.length} of ${MAX_HASHTAGS} hashtags`}>
-          {Array.from({ length: MAX_HASHTAGS }, (_, i) => (
-            <i key={i} className={i < tags.length ? 'on' : ''} />
-          ))}
-          <b>
-            {tags.length}/{MAX_HASHTAGS}
-          </b>
-        </span>
+              <span className="caption-text">{o.text}</span>
+              <span className="caption-why">{o.why}</span>
+            </button>
+          );
+        })}
       </div>
-      <div className="row wrap" style={{ gap: 8, marginBottom: 18 }}>
+      <SectionTitle
+        title="Hashtags"
+        small
+        aside={
+          <span className="tag-count" aria-label={`${tags.length} of ${MAX_HASHTAGS} hashtags`}>
+            {tags.length}/{MAX_HASHTAGS}
+          </span>
+        }
+      />
+      <p className="small muted" style={{ margin: '-8px 0 12px' }}>
+        Pick up to five.
+      </p>
+      <div className="row wrap" style={{ gap: 8, marginBottom: 24 }}>
         {[...new Set([...tags, ...candidates.map((h) => h.tag)])].map((tag) => {
           const on = tags.includes(tag);
+          const full = !on && tags.length >= MAX_HASHTAGS;
           const kind = candidates.find((h) => h.tag === tag)?.kind;
           return (
-            <button key={tag} className={`tag${on ? ' on' : ''}`} aria-pressed={on} onClick={() => toggle(tag)}>
+            <button key={tag} className={`hashtag${on ? ' on' : ''}${full ? ' full' : ''}`} aria-pressed={on} onClick={() => toggle(tag)}>
               #{tag}
               {kind && !on ? <small>{kind}</small> : null}
             </button>
           );
         })}
       </div>
-      <section className="ready-card">
-        <span className="eyebrow" style={{ color: 'var(--lime)' }}>
-          All set
-        </span>
-        <h3 className="block-title" style={{ color: 'var(--white)' }}>
-          Ready to record
-        </h3>
-        <p>Record it, then test it on your AI audience before you post.</p>
-        <WhoThisIsFor data={who.data} />
-        <button className="btn block coral big" style={{ marginTop: 14 }} onClick={() => s.nav('sim')}>
-          <Icon name="simulator" size={18} strokeWidth={2} /> Test it in the Simulator
-        </button>
-      </section>
+      <button className="btn block" style={{ marginTop: 8 }} onClick={onSave}>
+        <Icon name="bookmark" size={18} strokeWidth={2} /> Save draft
+      </button>
     </>
   );
 }

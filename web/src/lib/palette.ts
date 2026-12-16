@@ -1,45 +1,31 @@
 /**
- * CURO's colours (v3, "colour blocks"). Every colour in the web app comes from this list: the
- * CSS tokens in globals.css, the persona orbs, the recap and the charts. palette.test.ts fails
- * on any hex code outside it, so a stray colour can't creep in.
+ * CURO's colours (v4, "soft editorial", D248). Every colour in the web app comes from this list:
+ * the CSS tokens in globals.css, the persona orbs, the recap and the charts. palette.test.ts
+ * fails on any hex code outside it, so a stray colour can't creep in.
  *
- * Cream paper, near-black ink, and seven saturated blocks. Ink text sits on every block except
- * violet and ink, which carry white.
+ * The design system: off-white paper, midnight-navy text, soft lavender and peach surfaces, and
+ * one accent, coral, used only for what you can act on, what's active and progress. The last
+ * four entries are quiet tints of those colours for chips, tracks and placeholders.
  */
 export const PALETTE = {
-  ink: '#141414',
-  ink2: '#262626',
-  cream: '#F2EEE5',
-  paper: '#FBF8F2',
-  sand: '#E4DED1',
-  white: '#FFFFFF',
-  violet: '#7B5CFA',
-  violetDeep: '#4B2FD1',
-  lilac: '#CFC2FF',
-  lemon: '#FFD449',
-  coral: '#FF6A55',
-  lime: '#CDEA6A',
-  pink: '#FFB5E3',
-  sky: '#A6D5FF',
-  teal: '#0E8F6E',
+  coral: '#FF7954', // primary CTAs, active states, progress
+  lavender: '#E5E5F9', // primary cards and containers
+  peach: '#FBE4DC', // secondary cards and supporting surfaces
+  offWhite: '#F8F8FC', // the app background
+  white: '#FFFFFF', // navigation and inputs
+  navy: '#151C30', // headings and primary text
+  muted: '#666977', // descriptions and secondary text
+  lightGrey: '#EDEDF2', // inactive states and dividers
+  // tints
+  coralDeep: '#F0623C', // pressed coral
+  lavenderDeep: '#D8D7F6', // chips on lavender, step outlines
+  lavenderInk: '#B9B6EC', // placeholder lines, quiet strokes
+  peachDeep: '#F7CFC2', // pills on peach
 } as const;
 
-export type Block = 'violet' | 'lemon' | 'coral' | 'lime' | 'pink' | 'sky' | 'ink' | 'lilac' | 'paper';
+/** The surfaces a card can sit on. */
+export type Tone = 'lavender' | 'peach' | 'white' | 'navy' | 'coral';
 
-/** A rotating set of blocks for lists of cards (stacked decks, ideas, trends). */
-export const BLOCKS: Block[] = ['violet', 'lemon', 'coral', 'lime', 'sky', 'pink'];
-
-export const blockAt = (i: number): Block => BLOCKS[((i % BLOCKS.length) + BLOCKS.length) % BLOCKS.length];
-
-/** A persona's stored colour name → its block (D242's names are kept so identities stay). */
-export const PERSONA_BLOCK: Record<string, Block> = {
-  blue: 'sky',
-  lavender: 'violet',
-  pink: 'pink',
-  ink: 'ink',
-  gray: 'paper',
-};
-
-/** A score (0–1) → the block that reads it: lime is strong, lemon fair, coral weak. */
-export const scoreBlock = (share: number | null | undefined): Block =>
-  share === null || share === undefined ? 'paper' : share >= 0.6 ? 'lime' : share >= 0.4 ? 'lemon' : 'coral';
+/** Cards in a list alternate between the two pastel surfaces. */
+export const TONES: Tone[] = ['lavender', 'peach'];
+export const toneAt = (i: number): Tone => TONES[((i % TONES.length) + TONES.length) % TONES.length];
