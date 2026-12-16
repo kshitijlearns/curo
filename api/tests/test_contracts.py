@@ -193,10 +193,75 @@ def test_gemini_vectors_are_checked_and_normalised():
 # ------------------------------------------------------------------ public data
 
 
-def test_public_data_parsers_wait_for_the_chosen_actors():
-    """Their mapping depends on the actors picked when the key arrives (INTEGRATION.md)."""
-    with pytest.raises(NotImplementedError):
-        contracts.check({"kind": "public_data/apify/reels", "request": {}, "response": [{}]})
+def test_apify_reel_items_map_hidden_counts_to_unknown():
+    """Apify's reel scraper reports hidden likes as -1: that's unknown, never 0."""
+    item = {
+        "id": "3871698938516930111",
+        "type": "Video",
+        "shortCode": "DW7Cavjjv4_",
+        "url": "https://www.instagram.com/p/DW7Cavjjv4_/",
+        "caption": "Mother's day #momcontent",
+        "hashtags": ["momcontent"],
+        "commentsCount": 8,
+        "likesCount": -1,
+        "videoPlayCount": 809683,
+        "videoDuration": 61.1,
+        "timestamp": "2026-11-02T10:15:00.000Z",
+        "ownerUsername": "someone",
+        "paidPartnership": True,
+        "musicInfo": {"song_name": "Original audio", "artist_name": "someone"},
+    }
+    reels = contracts.check(
+        {"kind": "public_data/apify/reels", "request": {}, "response": [item, {"error": "x"}]}
+    )
+    assert len(reels) == 1
+    r = reels[0]
+    assert (r.shortcode, r.views, r.likes, r.likes_hidden, r.comments) == (
+        "DW7Cavjjv4_",
+        809683,
+        None,
+        True,
+        8,
+    )
+    assert r.is_paid_partnership and r.duration_s == 61.1
+
+
+def test_apify_profile_items_and_errors():
+    from curo.providers.public_data.base import AccountNotFound, PrivateAccount
+
+    p = contracts.check(
+        {
+            "kind": "public_data/apify/profile",
+            "request": {},
+            "response": [
+                {
+                    "username": "NASA",
+                    "followersCount": 96323377,
+                    "followsCount": 80,
+                    "postsCount": 4519,
+                    "private": False,
+                    "fullName": "NASA",
+                }
+            ],
+        }
+    )
+    assert (p.username, p.followers, p.posts) == ("nasa", 96323377, 4519)
+    with pytest.raises(PrivateAccount):
+        contracts.check(
+            {
+                "kind": "public_data/apify/profile",
+                "request": {},
+                "response": [{"username": "x", "private": True}],
+            }
+        )
+    with pytest.raises(AccountNotFound):
+        contracts.check(
+            {
+                "kind": "public_data/apify/profile",
+                "request": {},
+                "response": [{"error": "not_found", "errorDescription": "Profile not found"}],
+            }
+        )
 
 
 def test_a_hidden_count_must_come_back_as_unknown(monkeypatch):

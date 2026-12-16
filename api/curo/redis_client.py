@@ -16,9 +16,16 @@ def get_redis() -> redis.Redis:
     global _client
     with _lock:
         if _client is None:
-            _client = redis.Redis.from_url(
-                get_settings().redis_url, socket_connect_timeout=1.0, socket_timeout=3.0
-            )
+            url = get_settings().redis_url
+            if not url.startswith(("redis://", "rediss://", "unix://")):
+                # Say what is wrong without printing the value, which holds a password.
+                hint = (
+                    "it looks like Upstash's REST address; use the rediss:// one"
+                    if url.startswith("http")
+                    else "it should start with rediss://"
+                )
+                raise ValueError(f"REDIS_URL is not a Redis address: {hint}")
+            _client = redis.Redis.from_url(url, socket_connect_timeout=1.0, socket_timeout=3.0)
         return _client
 
 

@@ -5,6 +5,8 @@ Run locally:  uvicorn curo.main:app --reload   (from /api)
 
 from __future__ import annotations
 
+import logging
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -12,15 +14,19 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from curo import __version__, providers
+from curo.agentic.errors import WorkflowError
 from curo.config import get_settings
 from curo.db import close_pool
 from curo.routes import (
+    agentic,
     auth,
     chat,
     cron,
     health,
     jobs,
+    llm_proxy,
     matches,
+    mcp,
     me,
     onboarding,
     opportunities,
@@ -44,7 +50,20 @@ async def lifespan(app: FastAPI):
     close_pool()
 
 
+def _app_logging() -> None:
+    """Send CURO's own log lines (curo.*) to stderr at INFO, so the host shows them.
+    Uvicorn sets up only its own loggers; without this, INFO lines from CURO are dropped."""
+    curo_log = logging.getLogger("curo")
+    if curo_log.handlers:
+        return
+    handler = logging.StreamHandler()
+    handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+    curo_log.addHandler(handler)
+    curo_log.setLevel(os.environ.get("CURO_LOG_LEVEL", "INFO").upper())
+
+
 def create_app() -> FastAPI:
+    _app_logging()
     settings = get_settings()
     app = FastAPI(
         title="CURO API",
@@ -57,6 +76,11 @@ def create_app() -> FastAPI:
         app.add_middleware(
             CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"]
         )
+
+    @app.exception_handler(WorkflowError)
+    async def workflow_error(request: Request, exc: WorkflowError) -> JSONResponse:
+        """A refused agentic step, worded so the agent (or the creator) can act on it."""
+        return JSONResponse(status_code=exc.status, content={"detail": exc.as_dict()})
 
     @app.exception_handler(billing.OutOfCredits)
     async def out_of_credits(request: Request, exc: billing.OutOfCredits) -> JSONResponse:
@@ -96,6 +120,9 @@ def create_app() -> FastAPI:
     if settings.provider("auth") == "local":
         app.include_router(auth.router)
     for module in (
+        agentic,
+        llm_proxy,
+        mcp,
         me,
         onboarding,
         reels,

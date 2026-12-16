@@ -1,0 +1,47 @@
+# Render Blueprint: the CURO API on Render's free web service (no card needed for free
+# instance types; it sleeps after 15 idle minutes and wakes in about a minute).
+# Everything else it uses is free too: Supabase (Postgres, auth, 1 GB storage), Upstash
+# (Redis), Gemini's free tier, Apify's free $5/month and Tavily's free 1,000 searches.
+# Setup: docs/AGENTIC_WEB.md. Secrets are entered in Render's dashboard (sync: false).
+services:
+  - type: web
+    name: curo-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./api/Dockerfile
+    dockerContext: .
+    dockerCommand: sh render-start.sh # runs migrations, then the API (api/render-start.sh)
+    healthCheckPath: /health/live
+    envVars:
+      # The studio runs on real services; CURO's older features (Simulator, Personas) stay on
+      # their mocks until their paid model keys exist.
+      - key: MOCK_MODE
+        value: "true"
+      - key: APP_ENV
+        value: production
+      - key: PUBLIC_DATA_PROVIDER
+        value: apify
+      - key: STORAGE_PROVIDER
+        value: supabase
+      - key: AUTH_PROVIDER
+        value: supabase
+      # No paid worker service: jobs run in a thread inside the API.
+      - key: QUEUE_MODE
+        value: thread
+      - key: DATABASE_URL
+        sync: false # Supabase "Session pooler" string (Render has no IPv6 for the direct one)
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false # the project's secret key (sb_secret_...) or legacy service_role key
+      - key: REDIS_URL
+        sync: false # Upstash: rediss://default:<password>@<host>:6379
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: APIFY_TOKEN
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: CRON_SECRET
+        generateValue: true
