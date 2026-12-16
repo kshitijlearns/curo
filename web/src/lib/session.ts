@@ -1,5 +1,5 @@
 /**
- * Sign-in: an email one-time code.
+ * Sign-in: an email one-time code, or the link in the same mail (either one works).
  *
  * With NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY set, Supabase Auth sends the
  * code and keeps the session (supabase-js). Without them, the backend's local stub does the
@@ -61,6 +61,32 @@ export async function signedIn(): Promise<boolean> {
 export function emailRedirect(origin: string | undefined): string | undefined {
   if (!origin || !/^https?:\/\//.test(origin)) return undefined;
   return `${origin.replace(/\/+$/, '')}/`;
+}
+
+/** True for a session that belongs to a saved account (it has an email), not a guest. */
+export function isEmailUser(user: { email?: string | null; is_anonymous?: boolean } | null | undefined): boolean {
+  return Boolean(user && user.email && !user.is_anonymous);
+}
+
+/** Signed in with an email already, for example after tapping the link in the sign-in mail. */
+export async function signedInWithEmail(): Promise<boolean> {
+  if (usesSupabase) {
+    const { data } = await (await supabase()).auth.getSession();
+    return isEmailUser(data.session?.user);
+  }
+  return Boolean(readLocal()?.email);
+}
+
+/**
+ * Calls back once a saved account signs in on this device, also when the link in the mail is
+ * tapped in another tab (supabase-js shares the session between tabs). Returns an unsubscribe.
+ */
+export async function onEmailSignIn(callback: () => void): Promise<() => void> {
+  if (!usesSupabase) return () => {};
+  const { data } = (await supabase()).auth.onAuthStateChange((event, session) => {
+    if ((event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') && isEmailUser(session?.user)) callback();
+  });
+  return () => data.subscription.unsubscribe();
 }
 
 /** A plain reason for a failed send, so a mail limit doesn't read as a broken app. */
@@ -151,7 +177,10 @@ export async function startAnonymous(): Promise<void> {
 /** Step 5, part 1: email a code to save this account. Returns the code in development. */
 export async function sendSaveCode(email: string): Promise<string | null> {
   if (usesSupabase) {
-    const { error } = await (await supabase()).auth.updateUser({ email });
+    const { error } = await (await supabase()).auth.updateUser(
+      { email },
+      { emailRedirectTo: emailRedirect(typeof window === 'undefined' ? undefined : window.location.origin) },
+    );
     if (error) throw new Error(error.message);
     return null;
   }

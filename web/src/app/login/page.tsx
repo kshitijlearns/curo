@@ -1,10 +1,10 @@
 'use client';
-/** Sign in with an email code. Never an Instagram login or password. */
+/** Sign in with the link or the code in one email. Never an Instagram login or password. */
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { DEMO } from '@/lib/demo';
-import { sendCode, usesSupabase, verifyCode } from '@/lib/session';
+import { onEmailSignIn, sendCode, signedInWithEmail, usesSupabase, verifyCode } from '@/lib/session';
 
 export default function Login() {
   const router = useRouter();
@@ -14,6 +14,19 @@ export default function Login() {
   const [devCode, setDevCode] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Tapping the link in the mail signs in too. Leave this page once that happens, here or in
+  // another tab of the same browser.
+  useEffect(() => {
+    let stop = () => {};
+    let live = true;
+    signedInWithEmail().then((ok) => live && ok && router.replace('/'));
+    onEmailSignIn(() => router.replace('/')).then((off) => (live ? (stop = off) : off()));
+    return () => {
+      live = false;
+      stop();
+    };
+  }, [router]);
 
   const send = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -50,7 +63,8 @@ export default function Login() {
       <main className="sheet" style={{ paddingBottom: 48 }}>
         <h2 className="section-title">Sign in</h2>
         <p className="section-sub">
-          We’ll email you a 6-digit code. Curo never asks for your Instagram password.
+          We’ll email you a sign-in link. Tap it, or type the 6-digit code if the email shows one.
+          Curo never asks for your Instagram password.
         </p>
         {DEMO ? (
           <p className="label-sim" style={{ background: 'var(--lilac)' }}>
@@ -74,12 +88,14 @@ export default function Login() {
               required
             />
             <button className="btn block" disabled={busy || !email.includes('@')}>
-              {busy ? 'Sending…' : 'Send code'}
+              {busy ? 'Sending…' : 'Email me a sign-in link'}
             </button>
           </form>
         ) : (
           <form onSubmit={verify} className="stack">
-            <p className="light">Code sent to {email}.</p>
+            <p className="light">
+              Email sent to {email}. Tap the link in it on this device, or enter the code below.
+            </p>
             {devCode && !usesSupabase ? (
               <p className="label-sim" style={{ background: 'var(--lilac)' }}>
                 {DEMO ? 'Demo with sample data' : 'Development sign-in'}: your code is {devCode}

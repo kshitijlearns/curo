@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { emailRedirect, sendCodeError } from '@/lib/session';
+import { emailRedirect, isEmailUser, sendCodeError } from '@/lib/session';
 
 describe('emailRedirect', () => {
   it('sends sign-in mail links back to the site the person is on', () => {
@@ -19,5 +19,15 @@ describe('sendCodeError', () => {
   });
   it('keeps any other message as it is', () => {
     expect(sendCodeError('Invalid email')).toBe('Invalid email');
+  });
+});
+
+describe('isEmailUser', () => {
+  it('counts a saved account with an email', () => {
+    expect(isEmailUser({ email: 'a@example.com', is_anonymous: false })).toBe(true);
+  });
+  it('does not count a guest or no session', () => {
+    expect(isEmailUser({ email: '', is_anonymous: true })).toBe(false);
+    expect(isEmailUser(null)).toBe(false);
   });
 });

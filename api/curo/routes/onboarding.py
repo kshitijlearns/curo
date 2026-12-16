@@ -19,12 +19,17 @@ router = APIRouter(prefix="/v1/onboarding", tags=["onboarding"])
 def start(body: UsernameIn, user: User = Depends(current_user)) -> OnboardingStarted:
     """Start collecting a public handle. Never asks for an Instagram login."""
     with service_connection() as conn:
+        # A saved (email) account always holds its handle. A handle held only by a guest that
+        # was never saved can't be signed back into, so a saved account may take it over;
+        # another guest still gets "sign in instead".
         taken = conn.execute(
             """
-            select 1 from public.creators
-             where ig_username = %s and user_id <> %s and account_id is not null
+            select 1 from public.creators c
+              join auth.users u on u.id = c.user_id
+             where c.ig_username = %s and c.user_id <> %s and c.account_id is not null
+               and (not coalesce(u.is_anonymous, false) or %s)
             """,
-            (body.username, user.id),
+            (body.username, user.id, user.is_anonymous),
         ).fetchone()
     if taken:
         raise HTTPException(

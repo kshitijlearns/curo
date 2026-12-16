@@ -110,6 +110,35 @@ def test_a_handle_already_on_curo_offers_sign_in_instead(db):
         assert res.status_code == 409 and res.json()["detail"]["code"] == "account_taken"
 
 
+def test_a_saved_account_can_take_a_handle_held_only_by_an_unsaved_guest(db):
+    with clock.frozen_at(ANCHOR):
+        client = TestClient(create_app())
+        guest = anonymous(client)
+        client.post("/v1/onboarding/username", json={"username": "curo.demo"}, headers=guest)
+        code = client.post("/v1/auth/otp", json={"email": "owner@example.com"}).json()["dev_code"]
+        session = client.post(
+            "/v1/auth/verify", json={"email": "owner@example.com", "code": code}
+        ).json()
+        owner = {"Authorization": f"Bearer {session['access_token']}"}
+        res = client.post("/v1/onboarding/username", json={"username": "curo.demo"}, headers=owner)
+        assert res.status_code == 202
+
+
+def test_a_guest_cannot_take_a_handle_a_saved_account_holds(db):
+    with clock.frozen_at(ANCHOR):
+        client = TestClient(create_app())
+        code = client.post("/v1/auth/otp", json={"email": "owner@example.com"}).json()["dev_code"]
+        session = client.post(
+            "/v1/auth/verify", json={"email": "owner@example.com", "code": code}
+        ).json()
+        owner = {"Authorization": f"Bearer {session['access_token']}"}
+        client.post("/v1/onboarding/username", json={"username": "curo.demo"}, headers=owner)
+        res = client.post(
+            "/v1/onboarding/username", json={"username": "curo.demo"}, headers=anonymous(client)
+        )
+        assert res.status_code == 409 and res.json()["detail"]["code"] == "account_taken"
+
+
 def test_saving_with_an_email_that_already_has_an_account_is_refused(db):
     with clock.frozen_at(ANCHOR):
         client = TestClient(create_app())
