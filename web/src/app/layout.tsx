@@ -1,19 +1,22 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Playfair_Display } from 'next/font/google';
+import localFont from 'next/font/local';
 
 import { Providers } from './providers';
 import './globals.css';
 
 // v4 (D248): an editorial serif for headings and titles, a clean sans for everything else.
-const playfair = Playfair_Display({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+// Kept in the repo (latin, variable weight 400 to 700) so a build never has to download them.
+const playfair = localFont({
+  src: './fonts/playfair-display-latin-var.woff2',
+  weight: '400 700',
+  style: 'normal',
   variable: '--font-playfair',
   display: 'swap',
 });
-const inter = Inter({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+const inter = localFont({
+  src: './fonts/inter-latin-var.woff2',
+  weight: '400 700',
+  style: 'normal',
   variable: '--font-inter',
   display: 'swap',
 });
